@@ -12,6 +12,10 @@ import com.graduation.mentor.entity.CommentAudit;
  *
  * <p>规则一旦有两份实现，就必然有一份是错的。所以这里只保留一份， 由调用方显式传入 {@code forStudent}，让"裁不裁"成为调用点必须回答的问题， 而不是依赖某个方法恰好记得裁。
  *
+ * <p><b>职责边界</b>：这里只做<b>字段级</b>裁剪（把某个字段置空）。<b>事件级</b>过滤 （哪些事件类型根本不该出现在学生端）由调用方 {@code
+ * AuditService.audits()} 在 stream 里 先 {@code filter} 再 {@code map}——因为本方法返回的是单个对象，删不掉整行；返回 {@code
+ * null} 再过滤会让 {@code toList()} 抛 NPE。两件事分开做，不是重复实现。
+ *
  * @see CommentScope 同样的思路：口径只有一个入口
  */
 public final class AuditItemMapper {
@@ -19,7 +23,7 @@ public final class AuditItemMapper {
     private AuditItemMapper() {}
 
     /**
-     * @param forStudent 为 true 时裁掉 {@code opinion} 与 {@code beforeContent}
+     * @param forStudent 为 true 时裁掉 {@code opinion}、{@code beforeContent} 与 {@code round}
      */
     public static CommentDtos.AuditItem of(CommentAudit a, boolean forStudent) {
         CommentDtos.AuditItem it = new CommentDtos.AuditItem();
@@ -31,7 +35,9 @@ public final class AuditItemMapper {
         it.setResultLabel(actionLabel(a.getActionType(), a.getResult()));
         it.setOpinion(forStudent ? null : a.getOpinion());
         it.setAuditorName(a.getAuditorName());
-        it.setRound(a.getRound());
+        // round 也是痕迹：它等于"改过几次稿"，学生看到 round=2 就能推断出这条曾被退回一次，
+        // 哪怕 opinion 与 actionType 都已裁干净。信息不是被标题带出来的，是被序号带出来的。
+        it.setRound(forStudent ? null : a.getRound());
         it.setAuditAt(a.getAuditAt());
         it.setBeforeContent(forStudent ? null : a.getBeforeContent());
         return it;

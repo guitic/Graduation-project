@@ -65,6 +65,8 @@ class KpiDetailTest {
                         mock(CommentSentimentMapper.class),
                         mock(CommentAuditMapper.class),
                         mock(StudentMapper.class),
+                        mock(com.graduation.mentor.mapper.TeacherMapper.class),
+                        mock(com.graduation.mentor.mapper.TeacherStudentMapper.class),
                         new MinSampleProperties(),
                         mock(AnalysisService.class),
                         mock(AuthContext.class),

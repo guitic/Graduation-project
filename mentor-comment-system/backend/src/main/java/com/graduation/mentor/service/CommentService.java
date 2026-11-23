@@ -34,6 +34,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -67,6 +68,7 @@ public class CommentService {
     private final AuthContext authContext;
     private final OperLogService operLogService;
     private final AnalysisService analysisService;
+    private final AuditEventWriter eventWriter;
 
     // ------------------------------------------------------------------ 查询
 
@@ -368,6 +370,11 @@ public class CommentService {
             c.setStatus(CommentStatus.DRAFT);
         }
         commentMapper.insert(c);
+        if (req.isSubmit()) {
+            // 提交即入审核流，必须写 comment_audit：旧实现只写 operLog，
+            // 于是导师端时间线第一条是「审核通过」，看起来像没提交就进了审核。
+            eventWriter.writeSubmit(c.getId(), c.getSubmitAt());
+        }
         operLogService.record(
                 req.isSubmit() ? "SUBMIT_COMMENT" : "SAVE_DRAFT",
                 "COMMENT",
@@ -390,6 +397,7 @@ public class CommentService {
         }
         assertGuiding(teacherId, req.getStudentId());
 
+        LocalDateTime now = LocalDateTime.now();
         LambdaUpdateWrapper<Comment> u =
                 new LambdaUpdateWrapper<Comment>()
                         .eq(Comment::getId, id)
@@ -398,15 +406,19 @@ public class CommentService {
                         .set(Comment::getTerm, req.getTerm())
                         .set(Comment::getTopic, req.getTopic())
                         .set(Comment::getContent, req.getContent())
-                        .set(Comment::getUpdatedAt, LocalDateTime.now());
+                        .set(Comment::getUpdatedAt, now);
         if (req.isSubmit()) {
             u.set(Comment::getStatus, CommentStatus.PENDING)
-                    .set(Comment::getSubmitAt, LocalDateTime.now())
+                    .set(Comment::getSubmitAt, now)
                     .setSql("version = version + 1");
         }
         int rows = commentMapper.update(null, u);
         if (rows == 0) {
             throw BizException.conflict("当前状态不允许修改（仅草稿或退回修改状态可编辑）");
+        }
+        if (req.isSubmit()) {
+            // 与 save()/submit() 同一条提交路径语义：改稿后重提也必须留事件。
+            eventWriter.writeSubmit(id, now);
         }
         operLogService.record(
                 req.isSubmit() ? "RESUBMIT_COMMENT" : "UPDATE_DRAFT", "COMMENT", id, c.getTopic());
@@ -423,6 +435,7 @@ public class CommentService {
         if (!teacherId.equals(c.getTeacherId())) {
             throw BizException.forbidden("无权提交该点评");
         }
+        LocalDateTime now = LocalDateTime.now();
         int rows =
                 commentMapper.update(
                         null,
@@ -430,11 +443,12 @@ public class CommentService {
                                 .eq(Comment::getId, id)
                                 .in(Comment::getStatus, CommentStatus.DRAFT, CommentStatus.RETURNED)
                                 .set(Comment::getStatus, CommentStatus.PENDING)
-                                .set(Comment::getSubmitAt, LocalDateTime.now())
-                                .set(Comment::getUpdatedAt, LocalDateTime.now()));
+                                .set(Comment::getSubmitAt, now)
+                                .set(Comment::getUpdatedAt, now));
         if (rows == 0) {
             throw BizException.conflict("当前状态不允许提交（仅草稿或退回修改状态可提交）");
         }
+        eventWriter.writeSubmit(id, now);
         operLogService.record("SUBMIT_COMMENT", "COMMENT", id, c.getTopic());
     }
 
@@ -487,6 +501,123 @@ public class CommentService {
             throw BizException.forbidden("当前账号未绑定学生档案");
         }
         return s.getId();
+    }
+
+    /**
+     * 学生端成长画像。
+     *
+     * <p>数据范围严格复用 {@link CommentScope#visibleToStudent(Long)}（已发布 + 本人）， 身份由 {@link
+     * #currentStudentId()} 从登录态解析，前端无法指定他人。
+     *
+     * <p>只产出数量 / 学期 / 主题 / 反馈四类客观数据，**不返回情感标签、词云、审核意见或任何导师评价字段** —— 这是学生端详情既有的隐私约定，画像页必须延续。
+     */
+    public com.graduation.mentor.dto.StatDtos.StudentDashboard studentDashboard() {
+        Long studentId = currentStudentId();
+        List<Comment> mine = commentMapper.selectList(CommentScope.visibleToStudent(studentId));
+
+        com.graduation.mentor.dto.StatDtos.StudentDashboard d =
+                new com.graduation.mentor.dto.StatDtos.StudentDashboard();
+        com.graduation.mentor.dto.StatDtos.StudentKpi k =
+                new com.graduation.mentor.dto.StatDtos.StudentKpi();
+        k.setReceived(mine.size());
+
+        // 学期分布：按学期计数，降序。term 是登记项，非隐私推断
+        Map<String, Long> termMap = new HashMap<>();
+        // 主题分布：topic 同理
+        Map<String, Long> topicMap = new HashMap<>();
+        // 导师去重
+        Set<Long> teacherIds = new HashSet<>();
+        for (Comment c : mine) {
+            if (c.getTerm() != null && !c.getTerm().isBlank()) {
+                termMap.merge(c.getTerm(), 1L, Long::sum);
+            }
+            if (c.getTopic() != null && !c.getTopic().isBlank()) {
+                topicMap.merge(c.getTopic(), 1L, Long::sum);
+            }
+            if (c.getTeacherId() != null) {
+                teacherIds.add(c.getTeacherId());
+            }
+        }
+        k.setTerms(termMap.size());
+        k.setTeachers(teacherIds.size());
+
+        List<com.graduation.mentor.dto.StatDtos.TermCount> termCounts =
+                termMap.entrySet().stream()
+                        .sorted((a, b) -> b.getKey().compareTo(a.getKey()))
+                        .map(
+                                e -> {
+                                    com.graduation.mentor.dto.StatDtos.TermCount t =
+                                            new com.graduation.mentor.dto.StatDtos.TermCount();
+                                    t.setTerm(e.getKey());
+                                    t.setCount(e.getValue());
+                                    return t;
+                                })
+                        .collect(Collectors.toList());
+        List<com.graduation.mentor.dto.StatDtos.TopicCount> topicCounts =
+                topicMap.entrySet().stream()
+                        .sorted(
+                                (a, b) -> {
+                                    int cmp = b.getValue().compareTo(a.getValue());
+                                    return cmp != 0 ? cmp : a.getKey().compareTo(b.getKey());
+                                })
+                        .map(
+                                e -> {
+                                    com.graduation.mentor.dto.StatDtos.TopicCount t =
+                                            new com.graduation.mentor.dto.StatDtos.TopicCount();
+                                    t.setTopic(e.getKey());
+                                    t.setCount(e.getValue());
+                                    return t;
+                                })
+                        .collect(Collectors.toList());
+        d.setTermCounts(termCounts);
+        d.setTopicCounts(topicCounts);
+
+        // 反馈统计：只统计「当前已发布点评」上的反馈。
+        // 不能直接用该生的全部反馈——点评被撤回后反馈行仍在（学生写过的表达属于会话历史，不该删），
+        // 若把已撤回点评的反馈也算进来，画像会出现「已反馈 2 条 > 已收 1 条」这种自相矛盾的数字。
+        Set<Long> mineIds = mine.stream().map(Comment::getId).collect(Collectors.toSet());
+        List<CommentFeedback> feedbacks =
+                feedbackMapper
+                        .selectList(
+                                new LambdaQueryWrapper<CommentFeedback>()
+                                        .eq(CommentFeedback::getStudentId, studentId))
+                        .stream()
+                        .filter(f -> f.getCommentId() != null && mineIds.contains(f.getCommentId()))
+                        .toList();
+        // 已反馈的点评 id 集合。用它算「已反馈」与「待反馈」两个数字，保证
+        // received = feedbackGiven + pendingFeedback 恒成立。
+        Set<Long> fedBackCommentIds =
+                feedbacks.stream()
+                        .map(CommentFeedback::getCommentId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+        com.graduation.mentor.dto.StatDtos.FeedbackStat fs =
+                new com.graduation.mentor.dto.StatDtos.FeedbackStat();
+        long helpful =
+                feedbacks.stream().filter(f -> Integer.valueOf(1).equals(f.getHelpful())).count();
+        long notHelpful =
+                feedbacks.stream().filter(f -> Integer.valueOf(0).equals(f.getHelpful())).count();
+        fs.setTotal(feedbacks.size());
+        fs.setHelpful(helpful);
+        fs.setNotHelpful(notHelpful);
+        d.setFeedbackStat(fs);
+        k.setFeedbackGiven(fedBackCommentIds.size());
+        // 待反馈数逐条判定「已发布且我还没反馈」，而不是拿两个总数相减：
+        // 相减只在「反馈集合恰好是已发布集合的子集且一一对应」时成立，一旦有撤回就对不上。
+        // Math.max(0, ...) 只能兜住负数，兜不住这种少算。
+        k.setPendingFeedback(
+                mine.stream().filter(c -> !fedBackCommentIds.contains(c.getId())).count());
+
+        d.setKpi(k);
+        String latest =
+                mine.stream()
+                        .filter(c -> c.getPublishedAt() != null)
+                        .map(c -> c.getPublishedAt().toString())
+                        .max(String::compareTo)
+                        .orElse(null);
+        d.setAsOf(latest);
+        d.setScopeNote("仅统计你本人已收到的已发布点评；本页不含情感分析与导师评价，仅展示客观数量与你自己提交的反馈。");
+        return d;
     }
 
     // ------------------------------------------------------------------ 行转换

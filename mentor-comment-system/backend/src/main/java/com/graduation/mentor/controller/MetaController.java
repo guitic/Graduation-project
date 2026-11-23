@@ -2,6 +2,7 @@ package com.graduation.mentor.controller;
 
 import com.graduation.mentor.common.R;
 import com.graduation.mentor.config.MinSampleProperties;
+import com.graduation.mentor.service.AuditService;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -29,11 +30,14 @@ public class MetaController {
 
     private final MinSampleProperties minSampleProperties;
 
-    /** 前端渲染"样本不足 N 条不展示"提示所需的全部阈值 */
+    /** 前端渲染"样本不足 N 条不展示"与审核意见字数上限提示所需的全部阈值 */
     @GetMapping("/limits")
     public R<Map<String, Object>> limits() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("minSample", minSampleProperties.getMinSample());
+        // 审核意见上限同样收敛到后端：前端曾把它硬编码成 500 写在 :maxlength 上，
+        // 而同一段文案却写"不限字数"——两处各自维护同一个数字，迟早对不上。
+        data.put("opinionMaxLength", AuditService.MAX_OPINION_LENGTH);
         return R.ok(data);
     }
 }

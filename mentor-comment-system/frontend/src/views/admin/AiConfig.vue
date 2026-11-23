@@ -381,7 +381,7 @@ onMounted(load)
   min-width: 0;
 }
 .sb-label {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
 }
 .sb-value {
@@ -421,7 +421,7 @@ onMounted(load)
   gap: 12px;
 }
 .switch-hint {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
 }
 .key-row {
@@ -446,7 +446,7 @@ onMounted(load)
   color: var(--mc-warn-text);
   background: rgba(180, 83, 9, 0.08);
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
 }
 .preset-hint {
   margin-left: 12px;
@@ -470,7 +470,7 @@ onMounted(load)
   font-family: 'SF Mono', Consolas, monospace;
 }
 .test-msg {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.6;
   word-break: break-all;
 }
@@ -487,7 +487,7 @@ onMounted(load)
 .note-list {
   margin: 0;
   padding-left: 18px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.9;
   color: var(--mc-text-3);
 }
@@ -497,7 +497,7 @@ onMounted(load)
 .note-list code {
   background: var(--mc-bg);
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--mc-radius-sm);
   font-size: 12px;
 }
 </style>

@@ -14,11 +14,14 @@ import { limits as limitsApi } from '../api/meta'
  * DEFAULTS 只在接口不可用时兜底，数值必须与后端 analysis.min-sample 默认值一致。
  */
 const DEFAULTS = {
-  minSample: 5
+  minSample: 5,
+  // 与后端 AuditService.MAX_OPINION_LENGTH 一致；接口不可用时兜底
+  opinionMaxLength: 500
 }
 
 export const limits = reactive({
   minSample: DEFAULTS.minSample,
+  opinionMaxLength: DEFAULTS.opinionMaxLength,
   loaded: false
 })
 
@@ -32,6 +35,7 @@ export function ensureLimits() {
       .then((r) => {
         if (r) {
           limits.minSample = r.minSample ?? DEFAULTS.minSample
+          limits.opinionMaxLength = r.opinionMaxLength ?? DEFAULTS.opinionMaxLength
         }
         limits.loaded = true
         return limits

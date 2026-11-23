@@ -27,6 +27,7 @@ import com.graduation.mentor.mapper.CommentAuditMapper;
 import com.graduation.mentor.mapper.CommentMapper;
 import com.graduation.mentor.mapper.StudentMapper;
 import com.graduation.mentor.service.AnalysisService;
+import com.graduation.mentor.service.AuditEventWriter;
 import com.graduation.mentor.service.AuditService;
 import com.graduation.mentor.service.CommentService;
 import com.graduation.mentor.service.OperLogService;
@@ -89,7 +90,8 @@ class AuditStateMachineTest {
                         commentService,
                         analysisService,
                         authContext,
-                        operLogService);
+                        operLogService,
+                        new AuditEventWriter(auditMapper, authContext));
 
         when(authContext.isAdmin()).thenReturn(true);
         when(authContext.userId()).thenReturn(1L);

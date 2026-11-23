@@ -52,6 +52,7 @@
       -->
       <el-table
         :data="rows"
+        :height="tableH"
         stripe
         row-key="id"
         row-class-name="row-clickable"
@@ -161,7 +162,7 @@
         v-model="opinion"
         type="textarea"
         :rows="4"
-        :maxlength="500"
+        :maxlength="limits.opinionMaxLength"
         :placeholder="act.placeholder"
       />
 
@@ -185,7 +186,8 @@
       </div>
 
       <div class="act-count">
-        已输入 <b>{{ opinion.trim().length }}</b> 字 · 不限字数，可点上方理由一键填入
+        已输入 <b>{{ opinion.trim().length }}</b> 字 · 上限
+        {{ limits.opinionMaxLength }} 字、不设下限，可点上方理由一键填入
       </div>
       <template #footer>
         <el-button @click="actionVisible = false">取消</el-button>
@@ -324,7 +326,11 @@
         </div>
 
         <div class="d-section-title">审核记录</div>
-        <AuditTimeline :audits="audits" />
+        <AuditTimeline
+          :audits="audits"
+          :submit-at="current?.submitAt || ''"
+          :submitter-name="current?.teacherName || ''"
+        />
       </div>
     </el-drawer>
   </div>
@@ -346,8 +352,9 @@ import { commentSentiment } from '../../api/report'
 import { terms as termsApi, teachers as teachersApi } from '../../api/person'
 import { useAuthStore } from '../../store/auth'
 import { fmtShort, precheckLevelLabel } from '../../utils/status'
-import { ensureLimits } from '../../utils/limits'
+import { limits, ensureLimits } from '../../utils/limits'
 import { AUDIT_REASONS, reasonGroupsOf, appendReason } from '../../utils/auditReasons'
+import { useTableHeight } from '../../composables/useTableHeight'
 
 const auth = useAuthStore()
 
@@ -355,7 +362,11 @@ const auth = useAuthStore()
  * embedded = 被「审核与发布」页当子视图用：只隐藏自己的页面头（标题与说明），
  * 保留刷新按钮，标题由父页面的二级 tab 承担。
  */
-defineProps({ embedded: { type: Boolean, default: false } })
+const props = defineProps({ embedded: { type: Boolean, default: false } })
+
+/* 表格固定高度：不设 height 时表头会随页面滚走，20 行以上滚到中部就只剩数据没有列名。
+   嵌入「审核与发布」页时上面没有页头，占位少 56px，否则表格底部会多出一条空白 */
+const tableH = useTableHeight(props.embedded ? 200 : 256)
 
 const loading = ref(false)
 const rows = ref([])
@@ -658,12 +669,12 @@ onMounted(() => {
   font-weight: 500;
 }
 .stu-no {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   font-family: 'SF Mono', Consolas, monospace;
 }
 .time {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-2);
 }
 /* 预审列：胶囊居中，整列只有色点 + 分数 */
@@ -683,7 +694,7 @@ onMounted(() => {
 .act-target {
   background: var(--mc-surface-2);
   border: 1px solid var(--mc-border-weak);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   padding: 12px 14px;
   margin-bottom: 14px;
 }
@@ -700,10 +711,10 @@ onMounted(() => {
   flex-shrink: 0;
 }
 .at-tip {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.6;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   margin-top: 6px;
 }
 .at-tip.ok {
@@ -752,12 +763,12 @@ onMounted(() => {
   border-bottom: 1px solid var(--mc-border-weak);
 }
 .d-topic {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   margin-bottom: 5px;
 }
 .d-sub {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
 }
 .d-content {
@@ -768,7 +779,7 @@ onMounted(() => {
   word-break: break-word;
   background: var(--mc-surface-2);
   border: 1px solid var(--mc-border-weak);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   padding: 14px 16px;
   margin: 14px 0;
 }
@@ -776,7 +787,7 @@ onMounted(() => {
 .analysis-box {
   border: 1px solid var(--mc-border);
   background: var(--mc-primary-weak);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   padding: 12px 14px;
 }
 .ab-head {
@@ -815,7 +826,7 @@ onMounted(() => {
 .hit {
   font-size: 12px;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
   background: var(--mc-primary-weak);
   color: var(--mc-primary);
 }
@@ -837,7 +848,7 @@ onMounted(() => {
   margin-bottom: 8px;
 }
 .ab-note {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   line-height: 1.6;
   border-top: 1px dashed var(--mc-border);
@@ -853,7 +864,7 @@ onMounted(() => {
 .precheck-box {
   border: 1px solid var(--mc-border);
   background: var(--mc-surface-2);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   padding: 12px 14px;
   margin-bottom: 14px;
 }
@@ -890,7 +901,7 @@ onMounted(() => {
   align-items: flex-start;
   gap: 8px;
   padding: 5px 0;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.65;
   color: var(--mc-text-2);
   border-bottom: 1px dashed var(--mc-border-weak);
@@ -901,9 +912,9 @@ onMounted(() => {
 .pi-level {
   flex-shrink: 0;
   padding: 0 6px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
-  border-radius: 4px;
+  border-radius: var(--mc-radius-sm);
   background: var(--mc-primary-weak);
   color: var(--mc-primary);
 }
@@ -920,7 +931,7 @@ onMounted(() => {
 }
 .pb-clean {
   margin-bottom: 10px;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--st-published-fg);
 }
 .pb-draft {
@@ -932,7 +943,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
 }
 .pbd-text {
@@ -943,13 +954,13 @@ onMounted(() => {
   color: var(--mc-text-1);
   background: var(--mc-card);
   border: 1px solid var(--mc-border-weak);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
 }
 /* 预审问题在原文中的定位高亮（v-html 内容需要 :deep 才命中） */
 .d-content :deep(.ai-mark) {
   padding: 0 1px;
   background: var(--mc-highlight);
-  border-radius: 3px;
+  border-radius: 2px;
 }
 .d-content :deep(.ai-mark.blocker) {
   background: var(--mc-highlight-danger);

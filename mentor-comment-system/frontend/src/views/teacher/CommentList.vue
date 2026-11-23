@@ -48,6 +48,7 @@
            只让「查看」两个字可点等于逼用户瞄准 -->
       <el-table
         :data="rows"
+        :height="tableH"
         stripe
         style="width: 100%"
         row-key="id"
@@ -171,6 +172,34 @@
             </el-select>
           </el-form-item>
         </div>
+
+        <!--
+          该生历史点评：写第二学期点评时能看到上一学期写了什么，
+          才写得出「相比上次《学业规划》，这次出勤已改善」这种真正有价值的判断。
+          后端 CommentDtos.Query 本来就支持 studentId，这里不需要新接口。
+        -->
+        <div v-if="form.studentId" class="hist-block">
+          <el-collapse>
+            <el-collapse-item :title="`该生历史点评（${historyTotal} 条）`" name="hist">
+              <div v-if="historyLoading" class="hist-tip">加载中…</div>
+              <div v-else-if="!historyList.length" class="hist-tip">该生还没有其他点评</div>
+              <div v-else class="hist-list">
+                <div v-for="h in historyList" :key="h.id" class="hist-item">
+                  <div class="hist-head">
+                    <span class="hist-term">{{ h.term }}</span>
+                    <span class="hist-topic">{{ h.topic }}</span>
+                    <StatusTag :row="h" />
+                  </div>
+                  <div class="hist-content">{{ h.content }}</div>
+                </div>
+                <div v-if="historyTotal > historyList.length" class="hist-tip">
+                  仅显示最近 {{ historyList.length }} 条
+                </div>
+              </div>
+            </el-collapse-item>
+          </el-collapse>
+        </div>
+
         <el-form-item label="指导主题" prop="topic">
           <el-input
             v-model="form.topic"
@@ -278,14 +307,18 @@
         </div>
 
         <div class="d-section-title">审核记录</div>
-        <AuditTimeline :audits="audits" />
+        <AuditTimeline
+          :audits="audits"
+          :submit-at="current?.submitAt || ''"
+          :submitter-name="current?.teacherName || ''"
+        />
       </div>
     </el-drawer>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Plus,
@@ -302,6 +335,10 @@ import { pageTeacher, detail, save, update, submit, remove } from '../../api/com
 import { myStudents, terms as termsApi } from '../../api/person'
 import { summary as aiSummary, status as aiStatusApi } from '../../api/ai'
 import { fmtTime, fmtShort } from '../../utils/status'
+import { useAuthStore } from '../../store/auth'
+import { useTableHeight } from '../../composables/useTableHeight'
+
+const auth = useAuthStore()
 
 const statusOptions = [
   { label: '草稿', value: 'DRAFT' },
@@ -313,20 +350,62 @@ const statusOptions = [
 
 const loading = ref(false)
 const rows = ref([])
+/* 固定表头：本页 20 行以上是常态，表头滚走就只剩数据没有列名 */
+const tableH = useTableHeight(300)
 const total = ref(0)
 const query = reactive({ page: 1, size: 10, status: '', term: '', keyword: '' })
 
 const students = ref([])
 const terms = ref([])
 
+// 该生历史点评（写第二学期点评时的上下文，不需要新接口：Query 已支持 studentId）
+const historyList = ref([])
+const historyTotal = ref(0)
+const historyLoading = ref(false)
+// 请求序号：快速切换学生时，先发的请求可能后到，用它丢弃过期结果
+let historySeq = 0
+
+async function loadHistory(studentId) {
+  const seq = ++historySeq
+  if (!studentId) {
+    historyList.value = []
+    historyTotal.value = 0
+    return
+  }
+  historyLoading.value = true
+  try {
+    const r = await pageTeacher({ page: 1, size: 5, studentId })
+    if (seq !== historySeq) return // 已有更新的请求，本次结果作废
+    historyTotal.value = r.total ?? 0
+    // 编辑态要排除自己，否则「历史点评」里会出现正在改的这一条
+    historyList.value = (r.records || []).filter((x) => x.id !== editingId.value)
+  } catch (e) {
+    if (seq === historySeq) {
+      historyList.value = []
+      historyTotal.value = 0
+    }
+  } finally {
+    if (seq === historySeq) historyLoading.value = false
+  }
+}
+
 const formVisible = ref(false)
 const formRef = ref()
 const saving = ref(false)
 const editingId = ref(null)
 const form = reactive({ studentId: null, term: '', topic: '', content: '' })
+
+// 换学生就重新拉历史；watch 的 getter 会立即执行一次，所以必须放在 form 定义之后
+watch(
+  () => form.studentId,
+  (v) => {
+    if (formVisible.value) loadHistory(v)
+  }
+)
+
 const rules = {
   studentId: [{ required: true, message: '请选择学生', trigger: 'change' }],
-  term: [{ required: true, message: '请填写学期', trigger: 'change' }],
+  term: [{ required: true, message: '请选择学期', trigger: 'change' }],
   topic: [{ required: true, message: '请填写指导主题', trigger: 'blur' }],
   content: [
     { required: true, message: '请填写点评内容', trigger: 'blur' },
@@ -413,6 +492,7 @@ function openCreate() {
   resetForm()
   aiResult.value = null
   formVisible.value = true
+  loadHistory(form.studentId)
 }
 
 function openEdit(row) {
@@ -423,6 +503,7 @@ function openEdit(row) {
   form.content = row.content
   aiResult.value = null
   formVisible.value = true
+  loadHistory(row.studentId)
 }
 
 async function persist(submitFlag) {
@@ -439,6 +520,8 @@ async function persist(submitFlag) {
       ElMessage.success(submitFlag ? '已提交审核' : '草稿已保存')
       formVisible.value = false
       load()
+      // 提交/存草稿会改变「退回修改」「草稿」两个角标，动作后立刻刷新一次
+      auth.refreshPending()
     } catch (e) {
       /* 已提示 */
     } finally {
@@ -483,6 +566,7 @@ async function doDelete(row) {
     await remove(row.id)
     ElMessage.success('已删除')
     load()
+    auth.refreshPending()
   } catch (e) {
     /* 已提示 */
   }
@@ -511,6 +595,77 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* 该生历史点评：折叠区，不抢正文的注意力 */
+.hist-block {
+  margin-bottom: 14px;
+}
+.hist-block :deep(.el-collapse) {
+  border: 1px solid var(--mc-border-weak);
+  border-radius: var(--mc-radius-sm);
+  overflow: hidden;
+}
+.hist-block :deep(.el-collapse-item__header) {
+  padding: 0 12px;
+  height: 38px;
+  font-size: 13px;
+  color: var(--mc-text-2);
+  background: var(--mc-surface-2);
+  border-bottom: none;
+}
+.hist-block :deep(.el-collapse-item__wrap) {
+  border-bottom: none;
+}
+.hist-block :deep(.el-collapse-item__content) {
+  padding: 4px 12px 12px;
+}
+.hist-tip {
+  font-size: 12px;
+  color: var(--mc-text-3);
+  padding: 4px 0;
+}
+.hist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.hist-item {
+  background: var(--mc-bg);
+  border-radius: var(--mc-radius-sm);
+  padding: 9px 11px;
+}
+.hist-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+.hist-term {
+  font-size: 12px;
+  color: var(--mc-text-3);
+  /* 原来是 var(--mc-surface)，这个变量从没定义过且没写兜底，
+     实际解析成 transparent，学期标签一直没有底色 */
+  background: var(--mc-surface-3);
+  padding: 1px 7px;
+  border-radius: var(--mc-radius-sm);
+}
+.hist-topic {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mc-text-1);
+}
+.hist-content {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--mc-text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .filter-bar {
   display: flex;
   align-items: center;
@@ -537,7 +692,7 @@ onMounted(() => {
 }
 .ai-card {
   border: 1px solid var(--mc-border-weak);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   background: var(--mc-bg);
   padding: 12px 14px;
   margin-bottom: 6px;
@@ -549,10 +704,10 @@ onMounted(() => {
   margin-bottom: 8px;
 }
 .ai-src {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 8px;
-  border-radius: 5px;
+  border-radius: var(--mc-radius-sm);
 }
 .ai-src.is-llm {
   color: var(--mc-primary);
@@ -563,7 +718,7 @@ onMounted(() => {
   background: rgba(180, 83, 9, 0.1);
 }
 .ai-meta {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   font-family: 'SF Mono', Consolas, monospace;
 }
@@ -579,13 +734,13 @@ onMounted(() => {
 .ai-tips {
   margin: 0;
   padding-left: 18px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.85;
   color: var(--mc-text-2);
 }
 .ai-fallback {
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-warn-text);
 }
 .f-search {
@@ -617,12 +772,12 @@ onMounted(() => {
   font-weight: 500;
 }
 .stu-no {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   font-family: 'SF Mono', Consolas, monospace;
 }
 .time {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-2);
 }
 .more-btn {
@@ -658,12 +813,12 @@ onMounted(() => {
   border-bottom: 1px solid var(--mc-border-weak);
 }
 .d-topic {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   margin-bottom: 5px;
 }
 .d-sub {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
 }
 .detail-tags {
@@ -685,7 +840,7 @@ onMounted(() => {
   word-break: break-word;
   background: var(--mc-surface-2);
   border: 1px solid var(--mc-border-weak);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   padding: 14px 16px;
 }
 .stu-feedback {
@@ -694,7 +849,7 @@ onMounted(() => {
   background: var(--mc-surface-2);
   border: 1px solid var(--mc-border-weak);
   border-left: 3px solid var(--mc-primary);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
 }
 .sf-head {
   display: flex;
@@ -713,7 +868,7 @@ onMounted(() => {
 }
 .sf-time {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-4);
 }
 .sf-body {
@@ -733,7 +888,7 @@ onMounted(() => {
   margin-top: 14px;
   background: var(--mc-warn-weak);
   border: 1px solid var(--mc-warn-border);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   padding: 12px 14px;
   color: var(--mc-warn-text);
 }

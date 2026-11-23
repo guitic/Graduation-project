@@ -230,11 +230,11 @@ watch(
 }
 .kd-count b {
   color: var(--mc-text-1);
-  font-size: 15px;
+  font-size: 16px;
 }
 .kd-caliber {
   margin-top: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--mc-text-3);
 }
@@ -245,7 +245,7 @@ watch(
 }
 .kd-item {
   border: 1px solid var(--mc-border-weak);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   padding: 12px 14px;
   background: var(--mc-surface-2);
 }
@@ -258,7 +258,7 @@ watch(
 }
 .kdi-topic {
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--mc-text-1);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -269,7 +269,7 @@ watch(
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   margin-bottom: 8px;
 }
@@ -278,7 +278,7 @@ watch(
 }
 /* 明细只给「这批是什么」的判断依据，长文截断——完整正文在审核详情里看 */
 .kdi-content {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--mc-text-2);
   display: -webkit-box;
@@ -295,7 +295,7 @@ watch(
   flex-wrap: wrap;
 }
 .kdi-opinion {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   overflow: hidden;
   text-overflow: ellipsis;

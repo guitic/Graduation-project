@@ -33,3 +33,9 @@ export const kpiDetail = (kpi, scope, page = 1, size = 10) =>
  */
 export const exportReport = (scope) =>
   download('/report/export', scope, '学业导师点评分析报表.xlsx')
+
+/**
+ * 点评覆盖率（教务）：按导师维度给出「应写 / 已写 / 未写」。
+ * 独立端点，不与 /report/dashboard 共用——那是单值看板，这是行集合。
+ */
+export const coverage = (params) => request.get('/report/coverage', { params })

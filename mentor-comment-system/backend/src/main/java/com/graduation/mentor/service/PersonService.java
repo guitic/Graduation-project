@@ -8,21 +8,27 @@ import com.graduation.mentor.dto.PersonDtos;
 import com.graduation.mentor.entity.Clazz;
 import com.graduation.mentor.entity.Major;
 import com.graduation.mentor.entity.Student;
+import com.graduation.mentor.entity.SysConfig;
 import com.graduation.mentor.entity.Teacher;
 import com.graduation.mentor.entity.TeacherStudent;
 import com.graduation.mentor.entity.User;
 import com.graduation.mentor.mapper.ClazzMapper;
 import com.graduation.mentor.mapper.MajorMapper;
 import com.graduation.mentor.mapper.StudentMapper;
+import com.graduation.mentor.mapper.SysConfigMapper;
 import com.graduation.mentor.mapper.TeacherMapper;
 import com.graduation.mentor.mapper.TeacherStudentMapper;
 import com.graduation.mentor.mapper.UserMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -48,7 +54,14 @@ public class PersonService {
     private final AuthContext authContext;
     private final OperLogService operLogService;
     private final UserMapper userMapper;
+    private final SysConfigMapper configMapper;
     private final PasswordEncoder passwordEncoder;
+
+    /** 学期字典在 sys_config 里的键 */
+    private static final String TERM_LIST_KEY = "term.list";
+
+    /** 学期格式：2025-2026-1（起始学年-结束学年-学期序号） */
+    private static final Pattern TERM_PATTERN = Pattern.compile("^\\d{4}-\\d{4}-[12]$");
 
     /**
      * 新建档案时的初始密码。**不落库明文**，只在创建 / 重置的那一次响应里返回。
@@ -174,18 +187,96 @@ public class PersonService {
         return majorMapper.selectList(null);
     }
 
-    /** 学期下拉（从点评表里取已有学期，避免硬编码） */
+    /**
+     * 学期下拉。
+     *
+     * <p><b>为什么不再只从点评表 distinct 取</b>：那样新库第一次打开时下拉是空的（还没人写过点评）， 导师只能手输，各人写法不同；term 一旦分裂，统计里所有
+     * {@code eq(term)} 都会静默返回 0 行—— 不报错，只是图表全空，看起来像功能坏了。
+     *
+     * <p>现在以 {@code sys_config} 的学期字典为主，并**合并**点评表里已出现过的学期： 字典可能漏配，但历史点评不能因此从筛选器里消失。
+     */
     public List<String> termOptions() {
-        return commentMapper
+        Set<String> out = new LinkedHashSet<>();
+        String configured = readConfig(TERM_LIST_KEY);
+        if (configured != null && !configured.isBlank()) {
+            for (String t : configured.split(",")) {
+                String v = t.trim();
+                if (!v.isEmpty()) {
+                    out.add(v);
+                }
+            }
+        }
+        commentMapper
                 .selectList(
                         new LambdaQueryWrapper<com.graduation.mentor.entity.Comment>()
                                 .select(com.graduation.mentor.entity.Comment::getTerm))
                 .stream()
                 .map(com.graduation.mentor.entity.Comment::getTerm)
                 .filter(t -> t != null && !t.isBlank())
-                .distinct()
-                .sorted((a, b) -> b.compareTo(a))
-                .toList();
+                // 只合并「格式合法」的历史学期。
+                // 点评写入侧允许前端 allow-create 手输学期，若这里不过滤，
+                // 导师随手填一个乱码就会永久污染全站 8 个页面的学期下拉——
+                // 而且教务在「学期设置」里怎么保存都清不掉它（它来自点评表，不是字典）。
+                .filter(t -> TERM_PATTERN.matcher(t).matches())
+                .forEach(out::add);
+        return out.stream().sorted(Comparator.reverseOrder()).toList();
+    }
+
+    /**
+     * 教务维护学期字典。
+     *
+     * <p>只接受 {@code 2025-2026-1} 这种格式：学期是统计口径的筛选维度，格式一乱， 「本学期」就不再是一个能对上号的概念。校验放在写入侧，读取侧才敢直接 {@code
+     * eq}。
+     */
+    @Transactional
+    public List<String> saveTerms(List<String> terms) {
+        requireAdmin();
+        List<String> cleaned =
+                (terms == null ? List.<String>of() : terms)
+                        .stream()
+                                .map(t -> t == null ? "" : t.trim())
+                                .filter(t -> !t.isEmpty())
+                                .distinct()
+                                .sorted(Comparator.reverseOrder())
+                                .toList();
+        if (cleaned.isEmpty()) {
+            throw new BizException(400, "至少保留一个学期");
+        }
+        for (String t : cleaned) {
+            if (!TERM_PATTERN.matcher(t).matches()) {
+                throw new BizException(400, "学期格式应为 2025-2026-1，不合法：" + t);
+            }
+        }
+        String value = String.join(",", cleaned);
+        SysConfig exist =
+                configMapper.selectOne(
+                        new LambdaQueryWrapper<SysConfig>()
+                                .eq(SysConfig::getConfigKey, TERM_LIST_KEY)
+                                .last("limit 1"));
+        if (exist == null) {
+            SysConfig row = new SysConfig();
+            row.setConfigKey(TERM_LIST_KEY);
+            row.setConfigValue(value);
+            row.setUpdatedBy(authContext.userId());
+            row.setUpdatedAt(LocalDateTime.now());
+            configMapper.insert(row);
+        } else {
+            exist.setConfigValue(value);
+            exist.setUpdatedBy(authContext.userId());
+            exist.setUpdatedAt(LocalDateTime.now());
+            configMapper.updateById(exist);
+        }
+        operLogService.record("UPDATE_TERMS", "SYS_CONFIG", null, "学期字典：" + value);
+        return termOptions();
+    }
+
+    private String readConfig(String key) {
+        SysConfig row =
+                configMapper.selectOne(
+                        new LambdaQueryWrapper<SysConfig>()
+                                .eq(SysConfig::getConfigKey, key)
+                                .last("limit 1"));
+        return row == null ? null : row.getConfigValue();
     }
 
     @Transactional
@@ -210,8 +301,13 @@ public class PersonService {
             rel.setCreatedAt(LocalDateTime.now());
             teacherStudentMapper.insert(rel);
         }
+        // 日志必须记「绑了谁」，不能只记数量：旧实现写的是「绑定学生数：5」，
+        // 事后无法回答"这 5 个是哪 5 个"，与「档案停用而非删除、保留可追溯性」的原则相悖。
         operLogService.record(
-                "BIND_TEACHER_STUDENT", "TEACHER", teacherId, "绑定学生数：" + studentIds.size());
+                "BIND_TEACHER_STUDENT",
+                "TEACHER_STUDENT",
+                teacherId,
+                "绑定 " + teacherName(teacherId) + " ← " + studentNames(studentIds));
     }
 
     @Transactional
@@ -219,8 +315,52 @@ public class PersonService {
         if (!authContext.isAdmin()) {
             throw BizException.forbidden("仅教务管理员可维护指导关系");
         }
+        TeacherStudent rel = teacherStudentMapper.selectById(id);
+        // 先校验再删：对不存在或已停用的关系也写一条「解除指导关系」，
+        // 会让操作日志里出现查无实据的记录（重复点解绑就能刷出多条）。
+        if (rel == null || !Integer.valueOf(1).equals(rel.getStatus())) {
+            throw BizException.notFound("指导关系不存在或已解除");
+        }
+        // 姓名必须在删除前取：删完之后这个 id 再也解析不出任何东西，
+        // 旧实现只记了这个 id，等于什么都没记。
+        String detail =
+                "解绑 " + teacherName(rel.getTeacherId()) + " → " + studentName(rel.getStudentId());
         teacherStudentMapper.deleteById(id);
-        operLogService.record("UNBIND_TEACHER_STUDENT", "TEACHER_STUDENT", id, "解除指导关系");
+        operLogService.record("UNBIND_TEACHER_STUDENT", "TEACHER_STUDENT", id, detail);
+    }
+
+    /**
+     * 日志用的导师姓名。
+     *
+     * <p>取不到时退回 id 而不是抛异常：日志是旁路能力，不能因为一次档案查询失败就把业务事务拖垮。
+     */
+    private String teacherName(Long teacherId) {
+        if (teacherId == null) {
+            return "—";
+        }
+        Teacher t = teacherMapper.selectById(teacherId);
+        return t == null ? "#" + teacherId : t.getName();
+    }
+
+    private String studentName(Long studentId) {
+        if (studentId == null) {
+            return "—";
+        }
+        Student s = studentMapper.selectById(studentId);
+        return s == null ? "#" + studentId : s.getName();
+    }
+
+    /** 批量取学生姓名，一次 {@code selectBatchIds} 而不是循环查。 */
+    private String studentNames(List<Long> studentIds) {
+        if (studentIds == null || studentIds.isEmpty()) {
+            return "（未选学生）";
+        }
+        List<String> names =
+                studentMapper.selectBatchIds(studentIds).stream()
+                        .map(Student::getName)
+                        .filter(n -> n != null && !n.isBlank())
+                        .toList();
+        return names.isEmpty() ? "（未找到档案）" : String.join("、", names);
     }
 
     // ==================================================================

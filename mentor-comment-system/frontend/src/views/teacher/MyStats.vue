@@ -52,6 +52,10 @@
       <ul class="note-list">
         <li>{{ dash?.scopeNote || '仅统计本人已发布点评。' }}</li>
         <li>
+          上方 KPI 卡片全部按<b>当前所选学期</b>统计：草稿 / 待审核 /
+          退回修改按点评所属学期筛选，已发布与待复核按发布时间筛选；不选学期时为全部学期。切换学期时四个数字会同步变化。
+        </li>
+        <li>
           情感分析针对的是<b>点评文本本身</b>的倾向，不是对学生的评价结论；负向占比偏高通常意味着近期点评更多在指出问题。
         </li>
         <li>本页不提供跨导师明细下钻——明细涉及学生个人信息，只在教务侧按样本门槛开放。</li>
@@ -156,7 +160,7 @@ onMounted(async () => {
   gap: 14px;
 }
 .asof {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
 }
 .asof b {
@@ -185,7 +189,7 @@ onMounted(async () => {
   color: var(--mc-text-3);
   background: var(--mc-bg);
   padding: 4px 10px;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
 }
 .method-tag b {
   color: var(--mc-primary);
@@ -214,7 +218,7 @@ onMounted(async () => {
 .note-list {
   margin: 0;
   padding-left: 18px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.9;
   color: var(--mc-text-3);
 }

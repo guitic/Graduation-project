@@ -78,6 +78,19 @@ public class PersonController {
         return R.ok(personService.termOptions());
     }
 
+    /**
+     * 教务：维护学期字典。
+     *
+     * <p>学期是统计口径的筛选维度，前端所有下拉都读这里；格式校验在 Service 层， 写入侧把住格式，读取侧才敢直接 {@code eq(term)} 做精确匹配。
+     */
+    @PutMapping("/terms")
+    public R<List<String>> saveTerms(@RequestBody(required = false) Map<String, Object> body) {
+        @SuppressWarnings("unchecked")
+        List<Object> raw = body == null ? null : (List<Object>) body.get("terms");
+        List<String> terms = raw == null ? List.of() : raw.stream().map(String::valueOf).toList();
+        return R.ok(personService.saveTerms(terms));
+    }
+
     // ------------------------------------------------------------------ 指导关系
 
     @PostMapping("/bind")

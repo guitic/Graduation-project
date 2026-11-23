@@ -87,6 +87,13 @@
             ><el-icon><Clock /></el-icon>{{ fmtTime(detail.publishedAt) }}</span
           >
         </div>
+        <!--
+          只说流程事实，不做质量判断。
+          「学生能看到这条点评」本身就意味着它已通过审核——
+          CommentScope.visibleToStudent() 的条件就是 APPROVED + published_at 非空。
+          这是数据层不变式，不需要额外叙事；但明确写出来，学生不用猜。
+        -->
+        <div class="db-audit-note">本点评已通过审核并发布</div>
         <div class="db-content">{{ detail.content }}</div>
 
         <!--
@@ -318,13 +325,13 @@ onMounted(() => {
 }
 .date-col b {
   display: block;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--mc-text-2);
   letter-spacing: 0.2px;
 }
 .date-col span {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
 }
 .rc-body {
@@ -332,7 +339,7 @@ onMounted(() => {
   min-width: 0;
 }
 .rc-title {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--mc-text-1);
   margin: 0 0 6px;
@@ -348,11 +355,11 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-2);
 }
 .rc-term {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   background: var(--mc-bg);
   padding: 1px 8px;
@@ -360,7 +367,7 @@ onMounted(() => {
 }
 .rc-text {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.85;
   color: var(--mc-text-2);
   display: -webkit-box;
@@ -373,7 +380,7 @@ onMounted(() => {
   align-items: center;
   gap: 2px;
   margin-top: 10px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--mc-primary);
 }
@@ -383,7 +390,7 @@ onMounted(() => {
   padding-top: 24px;
 }
 .dlg-title {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--mc-text-1);
 }
@@ -400,8 +407,18 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
+}
+.db-audit-note {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--mc-text-3);
+  background: var(--mc-surface-2);
+  border: 1px solid var(--mc-border-weak);
+  border-radius: var(--mc-radius-sm);
+  padding: 4px 10px;
+  margin-bottom: 14px;
 }
 .db-content {
   font-size: 14px;
@@ -416,7 +433,7 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--sn-pos);
   background: var(--mc-bg);
   padding: 1px 8px;
@@ -442,7 +459,7 @@ onMounted(() => {
   color: var(--mc-text-1);
 }
 .fb-note {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-4);
 }
 .fb-choices {
@@ -489,7 +506,7 @@ onMounted(() => {
   margin-bottom: 8px;
 }
 .fb-time {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-4);
 }
 .fb-text {

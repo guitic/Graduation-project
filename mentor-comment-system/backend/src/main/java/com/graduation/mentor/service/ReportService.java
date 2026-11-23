@@ -12,10 +12,14 @@ import com.graduation.mentor.entity.Comment;
 import com.graduation.mentor.entity.CommentAudit;
 import com.graduation.mentor.entity.CommentSentiment;
 import com.graduation.mentor.entity.Student;
+import com.graduation.mentor.entity.Teacher;
+import com.graduation.mentor.entity.TeacherStudent;
 import com.graduation.mentor.mapper.CommentAuditMapper;
 import com.graduation.mentor.mapper.CommentMapper;
 import com.graduation.mentor.mapper.CommentSentimentMapper;
 import com.graduation.mentor.mapper.StudentMapper;
+import com.graduation.mentor.mapper.TeacherMapper;
+import com.graduation.mentor.mapper.TeacherStudentMapper;
 import com.graduation.mentor.service.analysis.SentimentAnalyzer;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -27,6 +31,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -53,6 +58,8 @@ public class ReportService {
     private final CommentSentimentMapper sentimentMapper;
     private final CommentAuditMapper auditMapper;
     private final StudentMapper studentMapper;
+    private final TeacherMapper teacherMapper;
+    private final TeacherStudentMapper teacherStudentMapper;
     private final MinSampleProperties minSample;
     private final AnalysisService analysisService;
     private final AuthContext authContext;
@@ -113,13 +120,16 @@ public class ReportService {
      *
      * <p>{@link #kpi(StatDtos.Scope)} 里的草稿 / 待审核 / 退回数走的是全量口径 （{@code count(null, status)} 忽略
      * scope），直接复用会让导师看到全院的草稿数。
+     *
+     * <p><b>四个状态数必须吃 term</b>：{@code publishedComments(s)} 尊重学期筛选，若这里不吃， 导师在「我的画像」筛学期时，卡片会同时出现「草稿
+     * 3（全学期）」与「已发布 8（本学期）」， 而 {@code total} 又把这四个数与 published 相加——那个总和的算术含义是错的。
      */
     private StatDtos.Kpi myKpi(Long teacherId, StatDtos.Scope s) {
         StatDtos.Kpi k = new StatDtos.Kpi();
-        k.setDraft(countByTeacher(teacherId, CommentStatus.DRAFT));
-        k.setPending(countByTeacher(teacherId, CommentStatus.PENDING));
-        k.setReturned(countByTeacher(teacherId, CommentStatus.RETURNED));
-        k.setRejected(countByTeacher(teacherId, CommentStatus.REJECTED));
+        k.setDraft(countByTeacher(teacherId, s, CommentStatus.DRAFT));
+        k.setPending(countByTeacher(teacherId, s, CommentStatus.PENDING));
+        k.setReturned(countByTeacher(teacherId, s, CommentStatus.RETURNED));
+        k.setRejected(countByTeacher(teacherId, s, CommentStatus.REJECTED));
         List<Comment> published = publishedComments(s);
         k.setPublished(published.size());
         k.setTotal(
@@ -134,11 +144,21 @@ public class ReportService {
         return k;
     }
 
-    private long countByTeacher(Long teacherId, String status) {
-        return commentMapper.selectCount(
+    /**
+     * 导师名下某状态的条数。
+     *
+     * <p>只吃 {@code term}，不吃日期窗：日期窗筛的是 {@code published_at}，而草稿 / 待审核 / 退回 / 驳回根本没有这个字段，用日期窗去筛它们只会恒为
+     * 0。导师画像页的筛选器也只有学期 （见 {@code MyStats.vue} 的 {@code scopeParams}），不存在"选了日期窗但状态数不跟随"的场景。
+     */
+    private long countByTeacher(Long teacherId, StatDtos.Scope s, String status) {
+        LambdaQueryWrapper<Comment> w =
                 new LambdaQueryWrapper<Comment>()
                         .eq(Comment::getTeacherId, teacherId)
-                        .eq(Comment::getStatus, status));
+                        .eq(Comment::getStatus, status);
+        if (s != null && s.getTerm() != null && !s.getTerm().isBlank()) {
+            w.eq(Comment::getTerm, s.getTerm());
+        }
+        return commentMapper.selectCount(w);
     }
 
     /** 低置信度条数：灰区样本，提示人工复核 */
@@ -213,6 +233,118 @@ public class ReportService {
         }
         k.setAvgAuditHours(n == 0 ? null : Math.round(sum / n * 10) / 10.0);
         return k;
+    }
+
+    /**
+     * 点评覆盖率：按导师维度统计「应写 / 已写 / 未写」。
+     *
+     * <p><b>分母口径</b>：当前活跃指导关系数（{@code teacher_student.status = 1}）。 不能按学期推导——{@code start_term}
+     * 只有种子数据写死一个常量，业务侧的 {@code PersonService.bind()} 不记录生效学期，解绑又是物理删除且无结束学期， 所以「上学期谁没写」在本项目里不可回溯。
+     *
+     * <p><b>分子口径</b>：已提交及以上（{@code submit_at} 非空，含待审核），按学生去重。 不用「已发布」口径：导师提交后要等教务审核，用发布口径会让数字长时间不动，
+     * 看起来像"导师没写"。这与统计报表的发布口径**不同**，所以 {@code scopeNote} 必须写明。
+     */
+    public StatDtos.Coverage coverage(StatDtos.Scope s) {
+        requireAdmin();
+        String term =
+                (s == null || s.getTerm() == null || s.getTerm().isBlank())
+                        ? null
+                        : s.getTerm().trim();
+
+        // 一次取出全部「已提交及以上」的点评，按导师分组并按学生去重。
+        // 不要每位导师查一次：20 位导师 = 20 次查询，而这里总共只有几百行。
+        LambdaQueryWrapper<Comment> w =
+                new LambdaQueryWrapper<Comment>()
+                        .isNotNull(Comment::getSubmitAt)
+                        .in(Comment::getStatus, CommentStatus.PENDING, CommentStatus.APPROVED);
+        if (term != null) {
+            w.eq(Comment::getTerm, term);
+        }
+        Map<Long, Set<Long>> doneByTeacher =
+                commentMapper.selectList(w).stream()
+                        .filter(c -> c.getTeacherId() != null && c.getStudentId() != null)
+                        .collect(
+                                Collectors.groupingBy(
+                                        Comment::getTeacherId,
+                                        Collectors.mapping(
+                                                Comment::getStudentId, Collectors.toSet())));
+
+        List<Teacher> teachers =
+                teacherMapper.selectList(
+                        new LambdaQueryWrapper<Teacher>().orderByAsc(Teacher::getTeacherNo));
+
+        List<StatDtos.CoverageRow> rows = new ArrayList<>();
+        long totalShould = 0;
+        long totalDone = 0;
+        for (Teacher t : teachers) {
+            List<TeacherStudent> rels =
+                    teacherStudentMapper.selectList(
+                            new LambdaQueryWrapper<TeacherStudent>()
+                                    .eq(TeacherStudent::getTeacherId, t.getId())
+                                    .eq(TeacherStudent::getStatus, 1));
+            if (rels.isEmpty()) {
+                // 没有指导关系的导师不进表：分母为 0 的行对「催覆盖率」没有意义
+                continue;
+            }
+            Set<Long> shouldIds =
+                    rels.stream()
+                            .map(TeacherStudent::getStudentId)
+                            .filter(java.util.Objects::nonNull)
+                            .collect(Collectors.toSet());
+            Set<Long> doneIds = doneByTeacher.getOrDefault(t.getId(), Set.of());
+            // 只认「在指导关系内」的点评：学生转组后，旧导师名下那条不该给他加分
+            List<Long> missingIds = shouldIds.stream().filter(id -> !doneIds.contains(id)).toList();
+            long done = shouldIds.size() - missingIds.size();
+
+            StatDtos.CoverageRow row = new StatDtos.CoverageRow();
+            row.setTeacherId(t.getId());
+            row.setTeacherName(t.getName());
+            row.setTeacherNo(t.getTeacherNo());
+            row.setTeacherStatus(t.getStatus());
+            row.setShould(shouldIds.size());
+            row.setDone(done);
+            row.setMissing(missingIds.size());
+            row.setRate(shouldIds.isEmpty() ? null : round3((double) done / shouldIds.size()));
+            row.setMissingStudents(namesOf(missingIds));
+            rows.add(row);
+
+            totalShould += shouldIds.size();
+            totalDone += done;
+        }
+
+        // 在用的排前面、停用的沉底（停用导师不用催，但他名下的学生仍要看得到）；
+        // 同组内按覆盖率升序，最需要催的在前；再按工号稳定排序，避免每次刷新顺序抖动
+        rows.sort(
+                Comparator.comparing(
+                                (StatDtos.CoverageRow r) ->
+                                        r.getTeacherStatus() != null && r.getTeacherStatus() == 0)
+                        .thenComparing(
+                                StatDtos.CoverageRow::getRate,
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(StatDtos.CoverageRow::getTeacherNo));
+
+        StatDtos.Coverage out = new StatDtos.Coverage();
+        out.setTerm(term);
+        out.setTotalShould(totalShould);
+        out.setTotalDone(totalDone);
+        out.setTotalMissing(totalShould - totalDone);
+        out.setRate(totalShould == 0 ? null : round3((double) totalDone / totalShould));
+        out.setRows(rows);
+        out.setScopeNote(
+                "分母为当前活跃指导关系数（不含已解绑）；分子为已提交及以上的点评，按学生去重。"
+                        + "本页按「提交」口径统计，与统计报表的「已发布」口径不同——"
+                        + "提交后需等教务审核，用发布口径会让数字长时间不动，看起来像导师没写。");
+        return out;
+    }
+
+    private List<String> namesOf(List<Long> studentIds) {
+        if (studentIds.isEmpty()) {
+            return List.of();
+        }
+        return studentMapper.selectBatchIds(studentIds).stream()
+                .map(Student::getName)
+                .filter(n -> n != null && !n.isBlank())
+                .toList();
     }
 
     private long count(StatDtos.Scope s, String status) {

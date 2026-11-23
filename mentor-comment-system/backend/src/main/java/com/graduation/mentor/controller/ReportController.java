@@ -54,6 +54,17 @@ public class ReportController {
         return R.ok(reportService.sentimentDist(scope));
     }
 
+    /**
+     * 点评覆盖率（教务）：按导师维度给出「应写 / 已写 / 未写」。
+     *
+     * <p>独立端点而不是塞进 {@code /dashboard}：dashboard 的五个块都是单值或定长数组， 而覆盖率是 N
+     * 位导师的行集合，混进去既无法分页，也让「一次请求一次扫描」的假设失效。
+     */
+    @GetMapping("/coverage")
+    public R<StatDtos.Coverage> coverage(StatDtos.Scope scope) {
+        return R.ok(reportService.coverage(scope));
+    }
+
     @GetMapping("/trend")
     public R<StatDtos.Trend> trend(StatDtos.Scope scope) {
         reportService.requireAdmin();

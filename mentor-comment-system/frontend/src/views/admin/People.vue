@@ -7,6 +7,9 @@
           维护导师与学生档案及其指导关系；导师仅能对指导关系内的学生填写点评。停用而非删除，历史点评与审核记录保持可追溯
         </div>
       </div>
+      <div class="head-actions">
+        <el-button size="small" :icon="Calendar" @click="openTermDialog">学期设置</el-button>
+      </div>
     </div>
 
     <div class="people-grid">
@@ -83,7 +86,14 @@
           </div>
         </div>
 
-        <el-table v-loading="loading" :data="students" stripe row-key="id" class="student-table">
+        <el-table
+          v-loading="loading"
+          :data="students"
+          :height="tableH"
+          stripe
+          row-key="id"
+          class="student-table"
+        >
           <el-table-column prop="studentNo" label="学号" width="120">
             <template #default="{ row }">
               <span class="mc-mono">{{ row.studentNo }}</span>
@@ -266,14 +276,37 @@
         <el-button type="primary" :loading="saving" @click="saveStudent">保存</el-button>
       </template>
     </el-dialog>
+
+    <!--
+      学期字典：全站所有学期下拉与统计筛选都读这里。
+      之前学期选项是从点评表 distinct 推导的，新库第一次打开时下拉是空的，只能手输；
+      term 一旦分裂，统计里所有 eq(term) 都会静默返回 0 行（图表全空但不报错）。
+    -->
+    <el-dialog v-model="termVisible" title="学期设置" width="460px">
+      <div class="form-hint" style="margin-bottom: 12px">
+        每行一个学期，格式 <b>2025-2026-1</b>（起始学年-结束学年-学期序号）。
+        学期是统计筛选的维度，格式不统一会让「本学期」对不上号。
+      </div>
+      <el-input
+        v-model="termText"
+        type="textarea"
+        :rows="8"
+        placeholder="2025-2026-1&#10;2024-2025-2"
+      />
+      <template #footer>
+        <el-button @click="termVisible = false">取消</el-button>
+        <el-button type="primary" :loading="termSaving" @click="saveTermList">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Pointer, MoreFilled, Link } from '@element-plus/icons-vue'
+import { Plus, Pointer, MoreFilled, Link, Calendar } from '@element-plus/icons-vue'
 import EmptyHint from '../../components/EmptyHint.vue'
+import { useTableHeight } from '../../composables/useTableHeight'
 import {
   allTeachers,
   studentsOfTeacher,
@@ -289,7 +322,9 @@ import {
   updateStudent,
   disableStudent,
   enableStudent,
-  resetPassword
+  resetPassword,
+  terms,
+  saveTerms
 } from '../../api/person'
 
 /**
@@ -304,6 +339,9 @@ const teachers = ref([])
 const selectedId = ref(null)
 const students = ref([])
 const loading = ref(false)
+/* 与左侧教师列表的 max-height: calc(100vh - 260px) 取同一套算式，
+   两栏底部才对得齐；学生名单不分页，不固定高度会一直往下长 */
+const tableH = useTableHeight(260)
 const allStudents = ref([])
 const clazzList = ref([])
 
@@ -312,6 +350,12 @@ const bindIds = ref([])
 const binding = ref(false)
 
 const saving = ref(false)
+
+// 学期字典弹窗
+const termVisible = ref(false)
+const termText = ref('')
+const termSaving = ref(false)
+
 const teacherFormVisible = ref(false)
 const teacherFormRef = ref()
 const teacherEditingId = ref(null)
@@ -649,6 +693,39 @@ async function doEnableStudent(row) {
   }
 }
 
+// ---------------- 学期字典 ----------------
+async function openTermDialog() {
+  try {
+    termText.value = ((await terms()) || []).join('\n')
+  } catch (e) {
+    termText.value = ''
+  }
+  termVisible.value = true
+}
+
+async function saveTermList() {
+  const list = termText.value
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (!list.length) {
+    ElMessage.warning('至少保留一个学期')
+    return
+  }
+  termSaving.value = true
+  try {
+    // 后端会做格式校验并去重倒序，返回保存后的最终列表
+    const saved = await saveTerms(list)
+    termText.value = (saved || []).join('\n')
+    ElMessage.success('学期已保存')
+    termVisible.value = false
+  } catch (e) {
+    /* 错误提示由请求层统一处理 */
+  } finally {
+    termSaving.value = false
+  }
+}
+
 onMounted(() => {
   loadClazz()
   loadAllStudents()
@@ -657,6 +734,12 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
 .people-grid {
   display: grid;
   grid-template-columns: 340px 1fr;
@@ -699,7 +782,7 @@ onMounted(() => {
   padding: 10px 8px 10px 12px;
   border: 1px solid var(--mc-border-weak);
   background: var(--mc-card);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   cursor: pointer;
   text-align: left;
   transition: all 0.15s;
@@ -720,7 +803,7 @@ onMounted(() => {
 .ti-avatar {
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--mc-radius-sm);
   background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-2));
   color: var(--mc-on-primary);
   display: flex;
@@ -734,7 +817,7 @@ onMounted(() => {
   min-width: 0;
 }
 .ti-name {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--mc-text-1);
   display: flex;
@@ -742,7 +825,7 @@ onMounted(() => {
   gap: 6px;
 }
 .ti-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   margin-top: 2px;
 }
@@ -766,7 +849,7 @@ onMounted(() => {
   padding: 60px 0;
 }
 .bind-tip {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-2);
   margin-bottom: 12px;
 }
@@ -790,7 +873,7 @@ onMounted(() => {
   line-height: 1.6;
   background: var(--mc-bg);
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
 }
 
 @media (max-width: 1100px) {

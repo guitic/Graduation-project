@@ -254,7 +254,7 @@ defineExpose({ open: openPanel })
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8px 24px rgba(43, 92, 230, 0.38);
+  box-shadow: var(--mc-fab-shadow);
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease;
@@ -262,7 +262,7 @@ defineExpose({ open: openPanel })
 }
 .ai-fab:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(43, 92, 230, 0.46);
+  box-shadow: var(--mc-fab-shadow-hover);
 }
 .fab-dot {
   position: absolute;
@@ -302,7 +302,7 @@ defineExpose({ open: openPanel })
 .ph-avatar {
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--mc-radius-sm);
   background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-2));
   color: var(--mc-on-primary);
   display: flex;
@@ -316,7 +316,7 @@ defineExpose({ open: openPanel })
   color: var(--mc-text-1);
 }
 .ph-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   margin-top: 2px;
 }
@@ -346,7 +346,7 @@ defineExpose({ open: openPanel })
 .msg-avatar {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   background: var(--mc-card);
   border: 1px solid var(--mc-border-weak);
   color: var(--mc-primary);
@@ -359,7 +359,7 @@ defineExpose({ open: openPanel })
 .bubble {
   max-width: 78%;
   padding: 10px 13px;
-  border-radius: 12px;
+  border-radius: var(--mc-radius);
   background: var(--mc-card);
   border: 1px solid var(--mc-border-weak);
   font-size: 13px;
@@ -380,7 +380,7 @@ defineExpose({ open: openPanel })
 }
 .bubble-tag {
   margin-top: 6px;
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.75;
 }
 .thinking {
@@ -419,7 +419,7 @@ defineExpose({ open: openPanel })
   padding: 0 16px 10px;
 }
 .quick-title {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   margin-bottom: 8px;
 }
@@ -433,8 +433,8 @@ defineExpose({ open: openPanel })
   padding: 8px 11px;
   border: 1px solid var(--mc-border-weak);
   background: var(--mc-card);
-  border-radius: 8px;
-  font-size: 12.5px;
+  border-radius: var(--mc-radius-sm);
+  font-size: 12px;
   color: var(--mc-text-2);
   cursor: pointer;
   font-family: inherit;
@@ -460,7 +460,7 @@ defineExpose({ open: openPanel })
   margin-top: 8px;
 }
 .remain {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
 }
 </style>

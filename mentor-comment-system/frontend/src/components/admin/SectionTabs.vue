@@ -62,17 +62,17 @@ function onChange(name) {
 }
 .section-tabs :deep(.el-tabs__item) {
   height: 44px;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 .tab-label {
   font-weight: 500;
 }
 .tab-count {
   margin-left: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mc-text-3);
   background: var(--mc-bg);
   padding: 1px 7px;
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
 }
 </style>

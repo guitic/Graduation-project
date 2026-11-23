@@ -85,7 +85,7 @@ const emit = defineEmits(['update:modelValue'])
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   padding-bottom: 14px;
   border-bottom: 1px solid var(--mc-border-weak);
@@ -101,7 +101,7 @@ const emit = defineEmits(['update:modelValue'])
 }
 .drill-item {
   border: 1px solid var(--mc-border-weak);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   padding: 12px 14px;
   background: var(--mc-surface-2);
 }
@@ -115,10 +115,10 @@ const emit = defineEmits(['update:modelValue'])
 .di-topic {
   font-weight: 600;
   color: var(--mc-text-1);
-  font-size: 13.5px;
+  font-size: 13px;
 }
 .di-meta {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   white-space: nowrap;
 }

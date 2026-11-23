@@ -144,7 +144,7 @@
         v-model="reason"
         type="textarea"
         :rows="3"
-        :maxlength="500"
+        :maxlength="limits.opinionMaxLength"
         :placeholder="dlg.placeholder"
       />
 
@@ -165,7 +165,9 @@
 
       <div class="dlg-count">
         已输入 <b>{{ reason.trim().length }}</b> 字 ·
-        <template v-if="dlg.required">不限字数，可点上方理由一键填入</template>
+        <template v-if="dlg.required">
+          上限 {{ limits.opinionMaxLength }} 字、不设下限，可点上方理由一键填入
+        </template>
         <template v-else>首次发布无需理由</template>
       </div>
       <template #footer>
@@ -188,7 +190,7 @@ import StatusTag from '../../components/StatusTag.vue'
 import { unpublishedPage, publishedPage, publish, unpublish } from '../../api/audit'
 import { fmtTime } from '../../utils/status'
 import { useAuthStore } from '../../store/auth'
-import { ensureLimits } from '../../utils/limits'
+import { limits, ensureLimits } from '../../utils/limits'
 import { AUDIT_REASONS, REASON_GROUPS, appendReason } from '../../utils/auditReasons'
 
 const auth = useAuthStore()
@@ -402,11 +404,11 @@ onMounted(() => {
 }
 .tab-count {
   margin-left: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mc-text-3);
   background: var(--mc-bg);
   padding: 1px 7px;
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
 }
 .stu {
   display: flex;
@@ -417,12 +419,12 @@ onMounted(() => {
   font-weight: 500;
 }
 .stu-no {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   font-family: 'SF Mono', Consolas, monospace;
 }
 .time {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-2);
 }
 .pager {
@@ -433,7 +435,7 @@ onMounted(() => {
 .dlg-target {
   background: var(--mc-surface-2);
   border: 1px solid var(--mc-border-weak);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   padding: 12px 14px;
   margin-bottom: 12px;
 }
@@ -449,10 +451,10 @@ onMounted(() => {
   flex-shrink: 0;
 }
 .dlg-tip {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.6;
   padding: 9px 11px;
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   margin-bottom: 12px;
 }
 .dlg-tip.info {

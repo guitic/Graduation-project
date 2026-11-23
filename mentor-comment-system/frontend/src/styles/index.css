@@ -82,11 +82,44 @@
   --mc-scroll-thumb: #d6d9de;
   --mc-scroll-thumb-hover: #c2c6cc;
 
+  /* 字号阶梯：7 档整数。组件层不再直接写 px——
+     11/12/13 三档只差 1px，肉眼分不出层级；x.5px 在 125%/150% 系统缩放下
+     会被舍入到相邻整数，同页出现两种行高。收敛后层级靠档位区分，不靠 1px。 */
+  --fs-caption: 12px; /* 口径、角标、说明、foot */
+  --fs-aux: 13px; /* 表格正文、辅助信息、菜单 */
+  --fs-body: 14px; /* 正文基准 */
+  --fs-subtitle: 16px; /* 小标题、强调、抽屉标题 */
+  --fs-title: 20px; /* 页面标题 */
+  --fs-metric: 24px; /* KPI 数值、区块标题 */
+  --fs-display: 32px; /* 登录页主标题、空态大图标 */
+
+  /* 图标尺寸：图形不是文字，不参与字号阶梯。
+     单独成套是为了让「font-size 只取 7 个值」这条检查成立——
+     否则菜单图标 17px、空态图标 22px 会混进字号统计里，规范就没法自动校验。 */
+  --icon-sm: 17px; /* 菜单项、快捷入口、特性列表 */
+  --icon-md: 20px; /* 卡片图标、空态图标 */
+  --icon-lg: 32px; /* 大面积占位插画 */
+
   --mc-radius: 10px;
   --mc-radius-sm: 6px;
   --mc-radius-pill: 999px;
   --mc-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.05);
   --mc-shadow-hover: 0 2px 6px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);
+  /* AI 悬浮球阴影：亮色下用主色投影，暗色主题必须换一档，
+     否则深底上压着一层亮蓝，看起来像脏了 */
+  --mc-fab-shadow: 0 8px 24px rgba(43, 92, 230, 0.38);
+  --mc-fab-shadow-hover: 0 12px 28px rgba(43, 92, 230, 0.46);
+
+  /* 表格密度：行高规范（单行 46 / 双行 56）落成变量，
+     否则「规范写在文档里、代码里各写各的」，改一次要翻十张表 */
+  --tbl-row-h: 46px;
+
+  /* 达标度语义别名：覆盖率页的绿/橙/红。
+     值直接指向状态色，暗色主题下自动跟随，不再各自维护一套硬编码。
+     注意这是「达标度」，与情感色（--sn-*）是两套语义，不要混用。 */
+  --mc-success: var(--st-published-fg);
+  --mc-warning: var(--st-pending-fg);
+  --mc-danger: var(--st-rejected-fg);
 
   /* 键盘焦点：Element Plus 自带的 focus 在深色侧栏/浅色卡片上都不明显，
      统一用一层柔光环，保证「Tab 走到哪」始终可见 */
@@ -164,6 +197,9 @@ html.dark {
 
   --mc-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.26);
   --mc-shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.45), 0 12px 30px rgba(0, 0, 0, 0.34);
+  /* 暗色主色是 #6c8dff，阴影跟着提亮一档；继续用亮色的深蓝会糊成一块黑边 */
+  --mc-fab-shadow: 0 8px 24px rgba(108, 141, 255, 0.28);
+  --mc-fab-shadow-hover: 0 12px 28px rgba(108, 141, 255, 0.34);
 
   --chart-text: #a7b0bf;
   --chart-strong: #e6ebf2;
@@ -244,7 +280,7 @@ a {
   border: 1px solid var(--mc-border);
   background: var(--mc-card);
   color: var(--mc-text-2);
-  border-radius: 9px;
+  border-radius: var(--mc-radius-sm);
   cursor: pointer;
   transition:
     color 0.15s,
@@ -305,8 +341,17 @@ a:focus-visible,
   box-shadow: var(--mc-shadow);
 }
 
+/*
+ * 页面容器。
+ * max-width 1560：1440 视口不触发，2K/4K 屏开始收口——否则表格会拉满 2200px，
+ * 单行超过 100 字符，扫视成本比窄屏更高。
+ * padding-bottom 88：给右下角 AI 悬浮球（52px 高 + 26px 边距）留出净空，
+ * 否则滚到底时球正好压住分页器和最后一行的操作按钮。
+ */
 .mc-page {
-  padding: 20px 24px 32px;
+  padding: 20px 24px 88px;
+  max-width: 1560px;
+  margin-inline: auto;
 }
 
 .mc-page-head {
@@ -356,7 +401,8 @@ a:focus-visible,
   gap: 5px;
   height: 22px;
   padding: 0 9px;
-  border-radius: 11px;
+  /* 胶囊半径 = 高度一半，用 pill 令牌表达意图，写死 11px 的话改行高就会变形 */
+  border-radius: var(--mc-radius-pill);
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
@@ -408,7 +454,7 @@ a:focus-visible,
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
+  font-size: var(--icon-md);
 }
 .mc-gate .gate-title {
   color: var(--mc-text-2);
@@ -416,7 +462,7 @@ a:focus-visible,
   font-size: 14px;
 }
 .mc-gate .gate-desc {
-  font-size: 12.5px;
+  font-size: 12px;
   max-width: 300px;
   line-height: 1.7;
 }
@@ -464,7 +510,7 @@ a:focus-visible,
 }
 ::-webkit-scrollbar-thumb {
   background: var(--mc-scroll-thumb);
-  border-radius: 4px;
+  border-radius: var(--mc-radius-sm);
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--mc-scroll-thumb-hover);
@@ -530,4 +576,29 @@ html.dark .el-button--danger:not(.is-plain):not(.is-text):not(.is-link):not(.is-
 /* 表格斑马纹在暗色下要非常克制，否则一行行全是横条 */
 html.dark .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
   background: #1a2029;
+}
+
+/* ---------------------------------------------------------------------------
+   表格密度
+   行高规范（单行 46px）落成变量才有人执行。作用域限定在 .mc-page 内：
+   抽屉/弹窗被 teleport 到 body，不会命中，里面的紧凑表格保持原有密度。
+   --------------------------------------------------------------------------- */
+.mc-page .el-table .el-table__cell {
+  height: var(--tbl-row-h);
+}
+
+/* ---------------------------------------------------------------------------
+   减少动态效果
+   系统里开了「减少动态效果」的用户（含部分晕动症人群），
+   位移与渐显类过渡全部关掉，只保留状态变化本身。
+   --------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -37,3 +37,6 @@ coverage/
 
 # ---- 本地校验临时文件 ----
 .schema_check_*.tmp
+
+# 本轮 UI 修复前的源码备份（临时，验证通过后可删）
+.ui_backup_*

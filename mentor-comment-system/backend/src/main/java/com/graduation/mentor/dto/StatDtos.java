@@ -196,4 +196,121 @@ public class StatDtos {
         private String scopeNote;
         private String asOf;
     }
+
+    /**
+     * 学生端成长画像。
+     *
+     * <p><b>刻意不含情感分布、词云、审核意见、任何导师评价字段</b>：学生端详情的隐私约定是"不展示针对文本的分析标签"，
+     * 这些标签的对象是导师写的文本，给学生看会被误读为"导师对我的负面评价"。因此这里只提供三类数据：
+     *
+     * <ol>
+     *   <li>数量类（收到点评数 / 学期数 / 导师数 / 反馈数）——绝对条数不涉隐私；
+     *   <li>主题与学期的分布（点评的 topic / term 字段，均为客观登记项）；
+     *   <li>学生自己提交的反馈统计——数据主体就是本人。
+     * </ol>
+     */
+    @Data
+    public static class StudentDashboard {
+        private StudentKpi kpi;
+        private List<TermCount> termCounts;
+        private List<TopicCount> topicCounts;
+        private FeedbackStat feedbackStat;
+        private String scopeNote;
+        private String asOf;
+    }
+
+    @Data
+    public static class StudentKpi {
+        /** 本人收到的已发布点评数 */
+        private long received;
+
+        /** 覆盖学期数 */
+        private long terms;
+
+        /** 指导过本人的导师数 */
+        private long teachers;
+
+        /** 已提交反馈数 */
+        private long feedbackGiven;
+
+        /** 已发布但尚未反馈的点评数 */
+        private long pendingFeedback;
+    }
+
+    @Data
+    public static class TermCount {
+        private String term;
+        private long count;
+    }
+
+    @Data
+    public static class TopicCount {
+        private String topic;
+        private long count;
+    }
+
+    @Data
+    public static class FeedbackStat {
+        /** 已反馈总数 */
+        private long total;
+
+        /** 有帮助 */
+        private long helpful;
+
+        /** 帮助不大 */
+        private long notHelpful;
+    }
+
+    /**
+     * 点评覆盖率。
+     *
+     * <p>回答的是「该发生而没发生的点评」——系统原来只管已经写了的，教务要催覆盖率只能线下问。
+     */
+    @Data
+    public static class Coverage {
+        /** 统计学期；null 表示不限学期（全部） */
+        private String term;
+
+        /** 口径说明，前端直接展示，避免"覆盖率 80%"被误读成"80% 的学生被写了" */
+        private String scopeNote;
+
+        private long totalShould;
+
+        private long totalDone;
+
+        private long totalMissing;
+
+        /** 总覆盖率 0~1；分母为 0 时为 null（前端显示「—」而不是 0%） */
+        private Double rate;
+
+        private List<CoverageRow> rows;
+    }
+
+    @Data
+    public static class CoverageRow {
+        private Long teacherId;
+        private String teacherName;
+        private String teacherNo;
+
+        /**
+         * 导师档案状态：1 在用 / 0 已停用。
+         *
+         * <p>停用导师**仍然进表**：他名下若还有未解绑的学生，这些学生同样需要有人写点评。 过滤掉他们会让人凭空消失——教务看不到、也就不会去处理。
+         */
+        private Integer teacherStatus;
+
+        /** 分母：当前活跃指导关系数 */
+        private long should;
+
+        /** 分子：已提交及以上（含待审核）的点评，按学生去重 */
+        private long done;
+
+        private long missing;
+
+        /** 0~1；should 为 0 时不会出现在列表里 */
+        private Double rate;
+
+        /** 还没写点评的学生姓名，用于「去催」 */
+        private List<String> missingStudents;
+    }
 }

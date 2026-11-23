@@ -29,6 +29,7 @@ import com.graduation.mentor.mapper.StudentMapper;
 import com.graduation.mentor.mapper.TeacherMapper;
 import com.graduation.mentor.mapper.TeacherStudentMapper;
 import com.graduation.mentor.service.AnalysisService;
+import com.graduation.mentor.service.AuditEventWriter;
 import com.graduation.mentor.service.CommentService;
 import com.graduation.mentor.service.OperLogService;
 import java.time.LocalDateTime;
@@ -80,10 +81,11 @@ class FeedbackTest {
         feedbackMapper = mock(CommentFeedbackMapper.class);
         studentMapper = mock(StudentMapper.class);
         authContext = mock(AuthContext.class);
+        CommentAuditMapper auditMapper = mock(CommentAuditMapper.class);
         service =
                 new CommentService(
                         commentMapper,
-                        mock(CommentAuditMapper.class),
+                        auditMapper,
                         mock(CommentSentimentMapper.class),
                         feedbackMapper,
                         studentMapper,
@@ -93,7 +95,8 @@ class FeedbackTest {
                         mock(TeacherStudentMapper.class),
                         authContext,
                         mock(OperLogService.class),
-                        mock(AnalysisService.class));
+                        mock(AnalysisService.class),
+                        new AuditEventWriter(auditMapper, authContext));
     }
 
     private CommentDtos.FeedbackReq req(Boolean helpful, String content) {

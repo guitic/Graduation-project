@@ -180,7 +180,7 @@ async function onSubmit() {
 .logo {
   width: 52px;
   height: 52px;
-  border-radius: 14px;
+  border-radius: var(--mc-radius);
   background: rgba(255, 255, 255, 0.16);
   display: flex;
   align-items: center;
@@ -189,14 +189,14 @@ async function onSubmit() {
   backdrop-filter: blur(4px);
 }
 .brand h1 {
-  font-size: 30px;
+  font-size: 32px;
   line-height: 1.35;
   margin: 0 0 16px;
   font-weight: 700;
   letter-spacing: 0.5px;
 }
 .slogan {
-  font-size: 14.5px;
+  font-size: 14px;
   line-height: 1.9;
   color: rgba(255, 255, 255, 0.82);
   margin: 0 0 28px;
@@ -218,10 +218,10 @@ async function onSubmit() {
 }
 .feature-list .el-icon {
   color: #a9f0c9;
-  font-size: 17px;
+  font-size: var(--icon-sm);
 }
 .brand-foot {
-  font-size: 12.5px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.6);
   letter-spacing: 0.4px;
 }
@@ -279,13 +279,13 @@ async function onSubmit() {
 }
 .form-box .sub {
   color: var(--mc-text-3);
-  font-size: 13.5px;
+  font-size: 13px;
   margin: 0 0 28px;
 }
 .submit {
   width: 100%;
   height: 44px;
-  font-size: 15px;
+  font-size: 16px;
   letter-spacing: 2px;
   margin-top: 4px;
 }
@@ -302,7 +302,7 @@ async function onSubmit() {
   padding: 10px 12px;
   border: 1px dashed var(--mc-border);
   background: var(--mc-surface-2);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   font: inherit;
   font-size: 13px;
   color: var(--mc-text-2);
@@ -348,7 +348,7 @@ async function onSubmit() {
   text-align: left;
   border: 1px solid var(--mc-border);
   background: var(--mc-card);
-  border-radius: 10px;
+  border-radius: var(--mc-radius);
   padding: 10px 12px;
   cursor: pointer;
   display: flex;
@@ -367,7 +367,7 @@ async function onSubmit() {
   box-shadow: 0 0 0 2px rgba(43, 92, 230, 0.12);
 }
 .chip-role {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--mc-primary);
 }
@@ -377,7 +377,7 @@ async function onSubmit() {
   font-weight: 500;
 }
 .chip-user {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   font-family: 'SF Mono', Consolas, monospace;
 }

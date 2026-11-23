@@ -41,6 +41,16 @@ public class StudentController {
         return R.ok(commentService.pageForStudent(q));
     }
 
+    /**
+     * 学生成长画像：只含数量 / 学期 / 主题 / 本人反馈四类客观数据。
+     *
+     * <p>刻意不提供情感与词云——学生端详情既有约定就是不展示针对点评文本的分析标签。 身份由服务端从登录态解析，前端无法查看他人。
+     */
+    @GetMapping("/dashboard")
+    public R<com.graduation.mentor.dto.StatDtos.StudentDashboard> dashboard() {
+        return R.ok(commentService.studentDashboard());
+    }
+
     /** 学生详情：只有正文、导师姓名、发布时间，外加本人写过的反馈 */
     @GetMapping("/{id}")
     public R<Map<String, Object>> detail(@PathVariable Long id) {

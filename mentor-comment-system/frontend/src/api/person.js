@@ -22,6 +22,8 @@ export const students = (clazzId, includeDisabled = false) =>
 export const clazzOptions = () => request.get('/person/clazz')
 export const majors = () => request.get('/person/majors')
 export const terms = () => request.get('/person/terms')
+/** 教务维护学期字典：学期是统计口径的筛选维度，格式由后端校验（2025-2026-1） */
+export const saveTerms = (list) => request.put('/person/terms', { terms: list })
 export const bind = (data) => request.post('/person/bind', data)
 export const unbind = (id) => request.delete(`/person/bind/${id}`)
 

@@ -56,7 +56,7 @@
     </div>
 
     <div v-loading="loading" class="mc-card table-card">
-      <el-table :data="rows" stripe row-key="id">
+      <el-table :data="rows" :height="tableH" stripe row-key="id">
         <el-table-column label="时间" width="164">
           <template #default="{ row }">
             <span class="mc-mono time">{{ fmtTime(row.createdAt) }}</span>
@@ -141,11 +141,14 @@ import { Search, Refresh } from '@element-plus/icons-vue'
 import * as operLogApi from '../../api/operLog'
 import EmptyHint from '../../components/EmptyHint.vue'
 import { fmtTime, ACTION_META } from '../../utils/status'
+import { useTableHeight } from '../../composables/useTableHeight'
 
 defineProps({ embedded: { type: Boolean, default: false } })
 
 const loading = ref(false)
 const rows = ref([])
+/* 固定表头：日志页一屏放不下，滚到中部时列名（时间/操作人/动作/对象）必须还在 */
+const tableH = useTableHeight(300)
 const total = ref(0)
 const actionOptions = ref([])
 const dateRange = ref([])
@@ -293,7 +296,7 @@ onMounted(() => {
   padding: 4px 4px 12px;
 }
 .time {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-2);
 }
 .act {
@@ -305,7 +308,7 @@ onMounted(() => {
   font-weight: 600;
 }
 .target {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-2);
 }
 .muted {

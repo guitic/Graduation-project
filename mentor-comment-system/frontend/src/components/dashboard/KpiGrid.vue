@@ -92,12 +92,12 @@ function onClick(k) {
   background: var(--st-rejected-fg);
 }
 .kpi-label {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   margin-bottom: 8px;
 }
 .kpi-value {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 700;
   line-height: 1;
   color: var(--mc-text-1);
@@ -111,7 +111,7 @@ function onClick(k) {
   color: var(--st-rejected-fg);
 }
 .kpi-foot {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
   margin-top: 7px;
 }
@@ -143,7 +143,7 @@ function onClick(k) {
   position: absolute;
   top: 12px;
   right: 12px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mc-text-3);
   opacity: 0;
   transition:

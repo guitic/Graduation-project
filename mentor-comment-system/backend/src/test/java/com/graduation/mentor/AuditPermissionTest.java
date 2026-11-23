@@ -27,6 +27,7 @@ import com.graduation.mentor.mapper.StudentMapper;
 import com.graduation.mentor.mapper.TeacherMapper;
 import com.graduation.mentor.mapper.TeacherStudentMapper;
 import com.graduation.mentor.service.AnalysisService;
+import com.graduation.mentor.service.AuditEventWriter;
 import com.graduation.mentor.service.AuditService;
 import com.graduation.mentor.service.CommentService;
 import com.graduation.mentor.service.OperLogService;
@@ -93,7 +94,8 @@ class AuditPermissionTest {
                         teacherStudentMapper,
                         authContext,
                         operLogService,
-                        analysisService);
+                        analysisService,
+                        new AuditEventWriter(auditMapper, authContext));
     }
 
     // ------------------------------------------------------------------ 学生
@@ -182,7 +184,8 @@ class AuditPermissionTest {
                         commentService,
                         analysisService,
                         authContext,
-                        operLogService);
+                        operLogService,
+                        new AuditEventWriter(auditMapper, authContext));
 
         BizException e = assertThrows(BizException.class, () -> auditService.audits(9L));
         assertEquals(403, e.getCode());
@@ -205,7 +208,8 @@ class AuditPermissionTest {
                         spyService,
                         analysisService,
                         authContext,
-                        operLogService);
+                        operLogService,
+                        new AuditEventWriter(auditMapper, authContext));
         auditService.audits(9L);
 
         verify(spyService).assertCanView(c);

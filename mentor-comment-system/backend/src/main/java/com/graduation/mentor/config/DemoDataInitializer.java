@@ -8,6 +8,7 @@ import com.graduation.mentor.entity.CommentFeedback;
 import com.graduation.mentor.entity.Major;
 import com.graduation.mentor.entity.OperLog;
 import com.graduation.mentor.entity.Student;
+import com.graduation.mentor.entity.SysConfig;
 import com.graduation.mentor.entity.Teacher;
 import com.graduation.mentor.entity.TeacherStudent;
 import com.graduation.mentor.entity.User;
@@ -18,6 +19,7 @@ import com.graduation.mentor.mapper.CommentMapper;
 import com.graduation.mentor.mapper.MajorMapper;
 import com.graduation.mentor.mapper.OperLogMapper;
 import com.graduation.mentor.mapper.StudentMapper;
+import com.graduation.mentor.mapper.SysConfigMapper;
 import com.graduation.mentor.mapper.TeacherMapper;
 import com.graduation.mentor.mapper.TeacherStudentMapper;
 import com.graduation.mentor.mapper.UserMapper;
@@ -91,6 +93,7 @@ public class DemoDataInitializer implements ApplicationRunner {
     private final CommentAuditMapper auditMapper;
     private final OperLogMapper operLogMapper;
     private final CommentFeedbackMapper feedbackMapper;
+    private final SysConfigMapper configMapper;
     private final AnalysisService analysisService;
     private final PasswordEncoder passwordEncoder;
 
@@ -198,6 +201,16 @@ public class DemoDataInitializer implements ApplicationRunner {
             return;
         }
         log.info("开始初始化演示数据……");
+
+        // ---------------- 学期字典 ----------------
+        // 新库第一次打开时学期下拉若为空，导师只能手输；term 一旦分裂，
+        // 统计里所有 eq(term) 都会静默返回 0 行（图表全空但不报错）。
+        // 这里写入最近几个学期作为字典初值，教务后续可在「师生管理 → 学期设置」里维护。
+        SysConfig termRow = new SysConfig();
+        termRow.setConfigKey("term.list");
+        termRow.setConfigValue("2025-2026-1,2024-2025-2,2024-2025-1");
+        termRow.setUpdatedAt(LocalDateTime.now());
+        configMapper.insert(termRow);
 
         // ---------------- 组织 ----------------
         Major major = new Major();

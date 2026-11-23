@@ -1,5 +1,8 @@
 <template>
-  <div v-loading="loading" class="mc-page">
+  <!-- 首次加载走结构骨架，筛选切换才用遮罩：
+       切换时已有数据，整块重画反而更晃眼；首屏没有数据，转圈只说明"在等"，
+       骨架能说明"将要出现什么、占多大"，内容到位后原地替换，零布局跳变 -->
+  <div v-loading="loading && !!dash" class="mc-page">
     <!-- 页头 -->
     <div class="mc-page-head">
       <div>
@@ -70,14 +73,30 @@
     </div>
 
     <!-- KPI：数字即入口，点开看这一类点评的明细 -->
-    <KpiGrid :kpis="kpis" clickable :active-key="activeKpi?.key || ''" @select="openKpi" />
+    <div v-if="firstLoading" class="kpi-grid">
+      <div v-for="i in 7" :key="i" class="mc-card sk-kpi">
+        <SkeletonBlock width="52px" height="12px" />
+        <SkeletonBlock width="64px" height="24px" style="margin: 10px 0 8px" />
+        <SkeletonBlock width="84px" height="12px" />
+      </div>
+    </div>
+    <KpiGrid v-else :kpis="kpis" clickable :active-key="activeKpi?.key || ''" @select="openKpi" />
 
     <!-- 图表区：每张图自己管理实例与门槛，口径行由卡片下发 -->
     <div class="chart-grid">
-      <SentimentCard :data="dash?.sentiment" :min-sample="minSample" />
-      <TrendCard :data="dash?.trend" :min-sample="minSample" @drill="openTrendDrill" />
-      <AuditStatCard :data="dash?.auditStat" />
-      <WordCloudCard :data="dash?.wordCloud" :min-sample="minSample" @drill="openWordDrill" />
+      <template v-if="firstLoading">
+        <div v-for="i in 4" :key="i" class="mc-card sk-chart">
+          <SkeletonBlock width="112px" height="16px" />
+          <SkeletonBlock width="200px" height="12px" style="margin-top: 8px" />
+          <SkeletonBlock height="240px" style="margin-top: 20px" />
+        </div>
+      </template>
+      <template v-else>
+        <SentimentCard :data="dash?.sentiment" :min-sample="minSample" />
+        <TrendCard :data="dash?.trend" :min-sample="minSample" @drill="openTrendDrill" />
+        <AuditStatCard :data="dash?.auditStat" />
+        <WordCloudCard :data="dash?.wordCloud" :min-sample="minSample" @drill="openWordDrill" />
+      </template>
     </div>
 
     <DrillDrawer v-model="drawerVisible" :drill="drill" :loading="drawerLoading" />
@@ -97,6 +116,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, RefreshLeft, Download } from '@element-plus/icons-vue'
 import KpiGrid from '../components/dashboard/KpiGrid.vue'
+import SkeletonBlock from '../components/SkeletonBlock.vue'
 import SentimentCard from '../components/dashboard/SentimentCard.vue'
 import TrendCard from '../components/dashboard/TrendCard.vue'
 import AuditStatCard from '../components/dashboard/AuditStatCard.vue'
@@ -112,6 +132,9 @@ const loading = ref(false)
 const rebuilding = ref(false)
 const exporting = ref(false)
 const dash = ref(null)
+
+/** 首屏（还没有任何数据）与筛选重算是两种加载：前者用骨架，后者用遮罩 */
+const firstLoading = computed(() => loading.value && !dash.value)
 
 const filters = reactive({ term: '', teacherId: null, clazzId: null, months: 6 })
 const options = reactive({ terms: [], teachers: [], clazz: [] })
@@ -287,7 +310,7 @@ onMounted(async () => {
   gap: 14px;
 }
 .asof {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--mc-text-3);
 }
 .asof b {
@@ -316,7 +339,7 @@ onMounted(async () => {
   color: var(--mc-text-3);
   background: var(--mc-bg);
   padding: 4px 10px;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
 }
 .method-tag b {
   color: var(--mc-primary);
@@ -328,6 +351,15 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+}
+
+/* 骨架卡：内边距与真实卡片对齐，替换时才不会跳 */
+.sk-kpi {
+  padding: 14px 16px;
+  min-width: 0;
+}
+.sk-chart {
+  padding: 16px 18px 12px;
 }
 
 @media (max-width: 1280px) {

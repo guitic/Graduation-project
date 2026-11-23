@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import * as authApi from '../api/auth'
 import { getToken, setToken, clearToken } from '../api/request'
-import * as auditApi from '../api/audit'
+import * as todoApi from '../api/todo'
 
 /**
  * 登录态。token 存 localStorage，用户档案放内存。
@@ -12,6 +12,18 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref(getToken())
   const user = ref(null)
   const pendingCount = ref(0)
+  /**
+   * 三角色共用的待办计数。键固定为 pending / unpublished / returned / draft / pendingFeedback，
+   * 未涉及的为 0。侧边栏按 badgeKey 取值——这样"哪个菜单该显示什么数字"是配置出来的，
+   * 不是写三套 if 分支。
+   */
+  const todo = ref({
+    pending: 0,
+    unpublished: 0,
+    returned: 0,
+    draft: 0,
+    pendingFeedback: 0
+  })
 
   const isAdmin = computed(() => user.value?.role === 'ADMIN')
   const isTeacher = computed(() => user.value?.role === 'TEACHER')
@@ -20,8 +32,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** 各角色登录后的首页 */
   const homePath = computed(() => {
-    if (isAdmin.value) return '/dashboard'
-    if (isTeacher.value) return '/comments'
+    if (isAdmin.value) return '/workbench'
+    if (isTeacher.value) return '/teacher-workbench'
     if (isStudent.value) return '/my-comments'
     return '/login'
   })
@@ -42,11 +54,19 @@ export const useAuthStore = defineStore('auth', () => {
     return data
   }
 
+  /**
+   * 刷新待办计数。
+   *
+   * 原来这里第一行是 `if (!isAdmin) return`，于是只有教务有角标——
+   * 导师的「退回修改」、学生的「待反馈」都是明确待办，界面上却毫无提示。
+   * 现在三角色都取，取不到就保持 0，静默失败不打断主流程。
+   */
   async function refreshPending() {
-    if (!isAdmin.value) return
+    if (!user.value) return
     try {
-      const r = await auditApi.pendingCount()
-      pendingCount.value = r.pending || 0
+      const r = await todoApi.todoCounts()
+      todo.value = { ...todo.value, ...(r || {}) }
+      pendingCount.value = todo.value.pending || 0
     } catch (e) {
       /* 静默失败，不打断主流程 */
     }
@@ -63,6 +83,7 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = ''
     user.value = null
     pendingCount.value = 0
+    todo.value = { pending: 0, unpublished: 0, returned: 0, draft: 0, pendingFeedback: 0 }
     clearToken()
   }
 
@@ -79,6 +100,7 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     user,
     pendingCount,
+    todo,
     isAdmin,
     isTeacher,
     isStudent,

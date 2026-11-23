@@ -40,7 +40,13 @@ public class Comment {
      */
     private LocalDateTime withdrawnAt;
 
-    /** 每次退回后再提交 +1，用于快照轮次对齐 */
+    /**
+     * 内容版本号（每次改稿 +1）。
+     *
+     * <p><b>不要拿它当审核轮次</b>：旧实现把 {@code version} 写进 {@code comment_audit.round}， 但 {@code submit()} 与
+     * {@code update(isSubmit)} 两条路径的递增条件不一致，导致时间线 「第 N 轮」双向出错——首次提交显示"第 2 轮"，退回重提显示"第 1 轮"。轮次现在由
+     * {@code AuditEventWriter.roundOf()} 按「该点评已发生的退回事件数 + 1」推导，与本字段解耦。
+     */
     private Integer version;
 
     private LocalDateTime createdAt;

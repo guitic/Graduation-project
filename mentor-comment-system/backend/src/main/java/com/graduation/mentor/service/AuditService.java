@@ -18,6 +18,7 @@ import com.graduation.mentor.mapper.CommentMapper;
 import com.graduation.mentor.mapper.StudentMapper;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -61,6 +62,19 @@ public class AuditService {
     public static final String ACT_PUBLISH = "PUBLISH";
     public static final String ACT_WITHDRAW = "WITHDRAW";
 
+    /**
+     * 学生端可见的事件类型（白名单）。
+     *
+     * <p><b>为什么是白名单而不是黑名单</b>：黑名单（"排除 RETURN / REJECT"）在新增事件类型时
+     * 默认放行，等于把"要不要给学生看"这个问题留给下一个人回答；白名单默认隐藏，新事件类型 想给学生看必须显式加进来，漏不掉。
+     *
+     * <p>被排除的三类都不是"审核结论"，而是教务与导师之间的过程沟通：{@code RETURN}（退回修改） 与 {@code
+     * REJECT}（驳回）暴露"导师被教务打回过"；{@code WITHDRAW}（撤回发布）暴露 "发布后又收回过"。{@code
+     * APPROVE_ONLY}（审核通过但待发布）也被排除——学生不需要知道 "通过"与"发布"是两个动作，那属于内部流程粒度。
+     */
+    private static final Set<String> STUDENT_VISIBLE_ACTIONS =
+            Set.of(ACT_SUBMIT, ACT_APPROVE_PUBLISH, ACT_PUBLISH);
+
     private final CommentMapper commentMapper;
     private final CommentAuditMapper auditMapper;
     private final StudentMapper studentMapper;
@@ -68,6 +82,7 @@ public class AuditService {
     private final AnalysisService analysisService;
     private final AuthContext authContext;
     private final OperLogService operLogService;
+    private final AuditEventWriter eventWriter;
 
     // ------------------------------------------------------------------ 列表
 
@@ -188,7 +203,6 @@ public class AuditService {
                 req.isPublish() ? ACT_APPROVE_PUBLISH : ACT_APPROVE_ONLY,
                 opinion,
                 null,
-                c.getVersion(),
                 now);
         operLogService.record(
                 req.isPublish() ? ACT_APPROVE_PUBLISH : ACT_APPROVE_ONLY, "COMMENT", id, opinion);
@@ -216,14 +230,7 @@ public class AuditService {
         if (rows == 0) {
             throw BizException.conflict("该点评状态已变化，请刷新后重试");
         }
-        writeEvent(
-                id,
-                CommentStatus.RETURNED,
-                ACT_RETURN,
-                opinion,
-                c.getContent(),
-                c.getVersion(),
-                now);
+        writeEvent(id, CommentStatus.RETURNED, ACT_RETURN, opinion, c.getContent(), now);
         operLogService.record(ACT_RETURN, "COMMENT", id, opinion);
     }
 
@@ -245,14 +252,7 @@ public class AuditService {
         if (rows == 0) {
             throw BizException.conflict("该点评状态已变化，请刷新后重试");
         }
-        writeEvent(
-                id,
-                CommentStatus.REJECTED,
-                ACT_REJECT,
-                opinion,
-                c.getContent(),
-                c.getVersion(),
-                now);
+        writeEvent(id, CommentStatus.REJECTED, ACT_REJECT, opinion, c.getContent(), now);
         operLogService.record(ACT_REJECT, "COMMENT", id, opinion);
     }
 
@@ -289,7 +289,7 @@ public class AuditService {
         if (rows == 0) {
             throw BizException.conflict("该点评已发布，请勿重复操作");
         }
-        writeEvent(id, "PUBLISHED", ACT_PUBLISH, note, null, c.getVersion(), now);
+        writeEvent(id, "PUBLISHED", ACT_PUBLISH, note, null, now);
         operLogService.record(ACT_PUBLISH, "COMMENT", id, note == null ? "首次发布" : note);
 
         // 文本未变则复用分析结果；已变则重算（由 ensureAnalyzed 统一判定）
@@ -328,7 +328,7 @@ public class AuditService {
         if (rows == 0) {
             throw BizException.conflict("该点评状态已变化，无法撤回");
         }
-        writeEvent(id, "UNPUBLISHED", ACT_WITHDRAW, reason, null, c.getVersion(), now);
+        writeEvent(id, "UNPUBLISHED", ACT_WITHDRAW, reason, null, now);
         operLogService.record(ACT_WITHDRAW, "COMMENT", id, reason);
     }
 
@@ -346,38 +346,62 @@ public class AuditService {
         commentService.assertCanView(c);
 
         boolean forStudent = authContext.isStudent();
-        return auditMapper
-                .selectList(
-                        new LambdaQueryWrapper<CommentAudit>()
-                                .eq(CommentAudit::getCommentId, commentId)
-                                .orderByAsc(CommentAudit::getAuditAt)
-                                .orderByAsc(CommentAudit::getId))
-                .stream()
-                .map(a -> AuditItemMapper.of(a, forStudent))
+        List<CommentDtos.AuditItem> items =
+                auditMapper
+                        .selectList(
+                                new LambdaQueryWrapper<CommentAudit>()
+                                        .eq(CommentAudit::getCommentId, commentId)
+                                        .orderByAsc(CommentAudit::getAuditAt)
+                                        .orderByAsc(CommentAudit::getId))
+                        .stream()
+                        // 学生端先按事件类型白名单过滤，**必须在 map 之前**：
+                        // AuditItemMapper.of() 返回的是单个对象、删不掉行，若放到 map 之后过滤，
+                        // 被剔除的事件会先变成一个 null 再进 toList()，直接 NPE。
+                        .filter(
+                                a ->
+                                        !forStudent
+                                                || STUDENT_VISIBLE_ACTIONS.contains(
+                                                        a.getActionType()))
+                        .map(a -> AuditItemMapper.of(a, forStudent))
+                        .toList();
+        if (!forStudent) {
+            return items;
+        }
+        // 学生端每类事件只保留第一条。
+        // 否则"退回→重提"会留下两条 SUBMIT，学生数一数就知道这条被退回改过稿——
+        // 与 RETURN 被剔除的初衷相冲突。同理，撤回后重新发布会产生两条 PUBLISH。
+        // 学生需要的语义只有一句：「提交过、并通过审核发布了」，出现几次不属于他该知道的信息。
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        return items.stream()
+                .filter(it -> seen.add(it.getActionType()))
+                // 审核人姓名对审核类事件是内部管理信息，学生端不展示；
+                // 但「提交审核」的提交人就是他的导师，本来就认识，保留。
+                .map(
+                        it -> {
+                            if (!ACT_SUBMIT.equals(it.getActionType())) {
+                                it.setAuditorName(null);
+                            }
+                            return it;
+                        })
                 .toList();
     }
 
     // ------------------------------------------------------------------ 内部
 
+    /**
+     * 写一条事件。
+     *
+     * <p>轮次不在这里决定，交给 {@link AuditEventWriter#roundOf(Long)} 按「已发生退回次数 + 1」 推导——{@code
+     * comment.version} 在两条提交路径上的递增规则不一致，拿它当轮次必然出错。
+     */
     public void writeEvent(
             Long commentId,
             String result,
             String actionType,
             String opinion,
             String beforeContent,
-            Integer round,
             LocalDateTime at) {
-        CommentAudit a = new CommentAudit();
-        a.setCommentId(commentId);
-        a.setAuditorId(authContext.userId());
-        a.setAuditorName(authContext.currentUser().getRealName());
-        a.setResult(result);
-        a.setActionType(actionType);
-        a.setOpinion(opinion);
-        a.setBeforeContent(beforeContent);
-        a.setRound(round);
-        a.setAuditAt(at);
-        auditMapper.insert(a);
+        eventWriter.write(commentId, result, actionType, opinion, beforeContent, at);
     }
 
     /**

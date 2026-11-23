@@ -56,5 +56,17 @@ export default [
       'vue/singleline-html-element-content-newline': 'off',
       'vue/html-self-closing': 'off'
     }
+  },
+
+  // 构建脚本跑在 Node 里，不是浏览器；输出检查结果是它的本职工作，
+  // 所以放开 console 与 process
+  {
+    files: ['scripts/**/*.{js,mjs}'],
+    languageOptions: {
+      globals: { ...globals.node }
+    },
+    rules: {
+      'no-console': 'off'
+    }
   }
 ]
